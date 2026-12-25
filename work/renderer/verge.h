@@ -147,14 +147,19 @@ static BOOL beginGrass(IDirect3DDevice8 *r,DWORD *token,IDirect3DVertexBuffer8 *
 static void drawVerge(Dev *d){
     Verge *v=d->verge;
     if(v->frame!=d->frame){
-        v->painted=FALSE;v->frame=d->frame;v->choices=0xffffff;
+        v->painted=FALSE;v->frame=d->frame;v->choices=0x1ffffff;
     }
-    if(v->painted || !v->bound)return;
+    if(v->painted || (!v->bound && !geRacing))return;
     IDirect3DDevice8 *r=d->real;
     DWORD fvf;
-    if(FAILED(CALL(r,GetVertexShader,&fvf)) || fvf!=0x242)return;
-    v->choices &= v->bound;
-    if(!v->choices || (v->choices&(v->choices-1)) || d->world<8)return;
+    if(FAILED(CALL(r,GetVertexShader,&fvf)))return;
+    // The new road batches have only one UV set. The optional profile can
+    // also identify this course when the game downsamples the terrain.
+    BOOL sabaduri=v->bound==(1u<<24) || (geRacing && fvf==0x242 && d->world>=4);
+    if(fvf!=0x242 && !(sabaduri && fvf==0x142))return;
+    if(sabaduri)v->choices=1u<<24;
+    else v->choices &= v->bound;
+    if(!v->choices || (v->choices&(v->choices-1)) || (!sabaduri && d->world<8))return;
     D3DMATRIX m,w,p;
     if(FAILED(CALL(r,GetTransform,D3DTS_VIEW,&m)) || FAILED(CALL(r,GetTransform,D3DTS_WORLD,&w)) ||
        FAILED(CALL(r,GetTransform,D3DTS_PROJECTION,&p)) || fabsf(p._34)<.5f)return;
@@ -183,7 +188,9 @@ static void drawVerge(Dev *d){
     float cy=-(m._41*m._21+m._42*m._22+m._43*m._23);
     float cz=-(m._41*m._31+m._42*m._32+m._43*m._33);
     if(!(fabsf(cx)<10000 && fabsf(cy)<10000 && fabsf(cz)<10000))return;
-    BOOL report=debug && (v->reports<3 || (d->frame<100000 && d->frame%500==0));
+    if(sabaduri && v->reports<2)
+        trace("Sabaduri: fvf %lx mask %lx camera %.1f %.1f %.1f",fvf,v->bound,cx,cy,cz);
+    BOOL report=(sabaduri && v->reports<2) || (debug && (v->reports<3 || (d->frame<100000 && d->frame%500==0)));
     if(v->woods.count)drawWoods(&v->woods,r,&m,&p,cx,cy,cz,report);
     if(!v->roots||!v->next){v->reports++;return;}
     int bx=(int)floorf(cx/8),bz=(int)floorf(cz/8),count=0;

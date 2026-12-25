@@ -34,9 +34,17 @@ static void trace(const char *fmt,...){
     va_list ap;va_start(ap,fmt);vfprintf(logfile,fmt,ap);va_end(ap);
     fputc('\n',logfile);fflush(logfile);
 }
+#ifdef RCX_GEORGIA
+static BOOL geRacing;
+#else
+#define geRacing FALSE
+#endif
 #include "verge.h"
 static void setup(Dev* d,D3DPRESENT_PARAMETERS *pp);
 static void drop(Dev *d);
+#ifdef RCX_GEORGIA
+static void geRelease(void);
+#endif
 __declspec(dllexport) IDirect3D8 * WINAPI CreateRally8(UINT sdk){
     IDirect3D8 *real=Direct3DCreate8(sdk);
     if(!real)return NULL;
@@ -93,6 +101,9 @@ static HRESULT WINAPI dev_GetDirect3D(IDirect3DDevice8 *self,IDirect3D8 **out){
     Dev*d=(Dev*)self;*out=&d->parent->iface;api_AddRef(*out);return S_OK;
 }
 static void drop(Dev *d){
+#ifdef RCX_GEORGIA
+    geRelease();
+#endif
     releaseVerge(d);
     if(d->back)CALL(d->real,SetRenderTarget,d->back,d->backz);
     FREECOM(d->scene);FREECOM(d->depth);FREECOM(d->hdr);FREECOM(d->back);FREECOM(d->backz);

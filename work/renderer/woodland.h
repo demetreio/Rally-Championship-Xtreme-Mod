@@ -35,6 +35,10 @@ static void openWoods(Woodland *s,int course){
                 if(!(fabsf(p.x)<10000 && fabsf(p.z)<10000 && fabsf(p.y)<10000 &&
                      p.width>0 && p.width<100 && p.height>0 && p.height<100 &&
                      fabsf(p.angle)<100 && p.kind<11))continue;
+#ifdef RCX_GEORGIA
+                // The native map contains every other Sabaduri canopy.
+                if(course==25 && p.kind<6 && !(i&1))continue;
+#endif
                 a[s->count++]=p;
                 if(p.kind<6)trees++;
             }

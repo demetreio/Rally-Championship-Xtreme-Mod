@@ -1,0 +1,185 @@
+"""Build the opt-in Georgian Rally profile. Run from a checkout on Windows."""
+import argparse
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import struct
+import subprocess
+import sys
+
+here = Path(__file__).resolve().parent
+work = here.parent
+sys.path.insert(0,str(work))
+from georgia import road, mesh, race, scenery, menu, button, markers
+from texinfo.rcx import Archive
+from texinfo.stage_mesh import StageMesh
+
+slot = 'sabaduri1'
+scratch = work/'installer_scratch/georgia'
+marker = 'Georgian Rally.json'
+
+
+def signature(data):
+    width,height,fmt = struct.unpack_from('<3I',data,8)
+    if fmt!=0x31545844:
+        raise ValueError('Expected DXT1')
+    pitch=width*2
+    value=2166136261^width^(height<<16)^fmt
+    for i in range(1,4):
+        offset=24+(i*height//16)*pitch+pitch//2
+        for b in data[offset:offset+32]:
+            value=((value^b)*16777619)&0xffffffff
+    return value
+
+
+def stage_index(data, tiles):
+    header,n=struct.unpack_from('<II',data)
+    records=dict(struct.iter_unpack('<II',data[8:]))
+    if header!=0x31584352 or len(records)!=n:
+        raise ValueError('Invalid stage signatures')
+    for tile in tiles.values():
+        key=signature(tile)
+        if key in records:
+            raise ValueError('Texture signature already taken')
+        records[key]=1<<24
+    return struct.pack('<II',header,len(records))+b''.join(
+        struct.pack('<II',*item) for item in sorted(records.items()))
+
+
+def compile_assets(zig):
+    scratch.mkdir(parents=True,exist_ok=True)
+    env=os.environ.copy()
+    env['ZIG_GLOBAL_CACHE_DIR']=str(scratch/'cache')
+    env['ZIG_LOCAL_CACHE_DIR']=str(scratch/'local')
+    if subprocess.check_output([zig,'version'],env=env,text=True).strip()!='0.13.0':
+        raise ValueError('Use Zig 0.13.0')
+    subprocess.run([zig,'cc','-target','x86-windows-gnu','-shared','-O2','-s',
+                    '-DRCX_GEORGIA','rcx.c','-o',scratch/'rcx8.dll','-ld3d8','-luuid','-luser32'],
+                   cwd=work/'renderer',env=env,check=True)
+    csc=Path(os.environ['WINDIR'])/'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
+    exe=scratch/'materials.exe'
+    subprocess.run([csc,'/nologo','/codepage:65001','/optimize+','/main:Materials',
+                    '/out:'+str(exe),here/'Materials.cs',work/'codec/DxtCodec.cs'],check=True)
+    subprocess.run([exe,scratch],check=True)
+
+
+def launcher(path):
+    raw=bytearray(path.read_bytes())
+    # One unused record in the 36-entry table. Neither the original 24 IDs
+    # nor their filenames change. Only the two profile executables are built.
+    if len(raw)!=851968 or raw[0xb7c2c:0xb7c36]!=b'scottish5\0':
+        raise ValueError('Unexpected game version')
+    norm=bytearray(raw)
+    struct.pack_into('<f',norm,0xa12b0,16/9)
+    if sha256(norm).hexdigest()!='f4b6239992137f733aaa93e1aefe0d0821752fd1c5184b6df69e80c25c89ba7d':
+        raise ValueError('Build this profile from the supported graphics mod')
+    raw[0xb7c2c:0xb7c36]=slot.encode('ascii')+b'\0'
+    struct.pack_into('<f',raw,0xb74f8+32,6.166)
+    return bytes(raw)
+
+
+def pack_track(template, points, faces, tiles):
+    a=Archive(template)
+    entries={e.name.lower():e for e in a.files}
+    replace={entries[k]:v for k,v in tiles.items()}
+    cfg=entries['config.cfg']
+    replace[cfg]=race.config(a.read(cfg),points)
+    replace[entries['scottish2.map']]=mesh.encode(faces,StageMesh(template).names)
+    # RCX object paths have fixed-width names. Re-key the directory and
+    # every internal reference, including those in compressed sky objects.
+    def rename(data):
+        return re.sub(rb'scottish2',slot.encode('ascii'),data,flags=re.I)
+    for e in a.files:
+        if e.name.lower().endswith(('.tex','.map')):
+            continue
+        data=replace.get(e) or a.read(e)
+        if b'scottish2' in data.lower():
+            replace[e]=rename(data)
+    packed=a.build(replace)
+    result=rename(packed[:a._start])+packed[a._start:]
+    test=Archive(result)
+    if not any(e.name==slot+'.map' for e in test.files):
+        raise ValueError('Missing map')
+    return result
+
+
+def generate(data):
+    points=road.centreline()
+    faces,ground=mesh.terrain(points)
+    print(len(points),'knots,',len(faces),'triangles',flush=True)
+    tiles={k:(scratch/(name+'.tex')).read_bytes() for k,name in
+           [('tex03420.tex','road'),('tex03713.tex','shoulder'),('tex03701.tex','ground')]}
+    assets=scenery.build(points,ground)
+    trees,canopies=mesh.forest(assets['RCX-Grass/25.woods'],(data/'RCX-Grass/woods.bin').read_bytes())
+    signs,atlas=markers.build(points)
+    faces.extend(trees)
+    faces.extend(signs)
+    print(len(trees),'canopy faces,',len(signs),'roadside marker faces',flush=True)
+    assets['RCX-Grass/stages.bin']=stage_index((data/'RCX-Grass/stages.bin').read_bytes(),tiles)
+    tiles.update(canopies)
+    tiles['scot flag 2.tex']=atlas
+    assets['Levels/'+slot+'.rcx']=pack_track(data/'Levels/scottish2.rcx',points,faces,tiles)
+    assets['Pacenotes/'+slot+'.pn']=race.pacenotes(points)
+    assets.update(menu.build(data,points))
+    assets.update(button.build())
+    print('Stage assets:',len(assets),sum(map(len,assets.values())),'bytes',flush=True)
+    return {'Data/'+name:buf for name,buf in assets.items()}
+
+
+def build(game, dest, zig, share):
+    game=game.resolve()
+    dest=dest.resolve()
+    if dest.exists() or game in dest.parents or dest in game.parents:
+        raise ValueError('Choose a new, separate game folder')
+    if not (game/'Data/RCX-Grass/woods.bin').is_file() or (game/marker).exists():
+        raise ValueError('Use the graphics mod as the source for this profile')
+    outputs={k:launcher(game/k) for k in ('Rally.exe','Rally4K.exe')}
+    compile_assets(zig)
+    outputs['rcx8.dll']=(scratch/'rcx8.dll').read_bytes()
+    outputs.update(generate(game/'Data'))
+    for rel in outputs:
+        if (game/rel).exists() and (slot in rel or 'georgia' in rel or 'RCX-Grass/25.' in rel):
+            raise ValueError('A source asset already uses '+rel)
+    shared=[]
+    dest.mkdir()
+    for src in [*game.glob('*'),*(game/'Data').rglob('*')]:
+        rel=src.relative_to(game).as_posix()
+        if not src.is_file() or rel in outputs or src.suffix.lower() in ('.log','.lnk'):
+            continue
+        if not rel.startswith('Data/') and src.suffix.lower() not in ('.dll','.asi','.txt'):
+            continue
+        if src.resolve()!=src or src.is_symlink():
+            raise ValueError('Linked source file '+rel)
+        target=dest/rel
+        target.parent.mkdir(parents=True,exist_ok=True)
+        if share and src.suffix.lower()=='.rcx' and rel.startswith(('Data/Levels/','Data/Cars/')):
+            os.link(src,target)
+            shared.append(rel)
+        else:
+            shutil.copyfile(src,target)
+    for rel,payload in outputs.items():
+        path=dest/rel
+        path.parent.mkdir(parents=True,exist_ok=True)
+        with path.open('xb') as f:
+            f.write(payload)
+        if path.read_bytes()!=payload:
+            raise IOError(path)
+    (dest/marker).write_text(json.dumps({'stage':slot,'shared_archives':shared,
+        'generated':{k:sha256(v).hexdigest() for k,v in outputs.items()}},indent=2))
+    from georgia.verify import verify_profile
+    print(verify_profile(dest),flush=True)
+    print(dest,len(shared),'unchanged archives shared',flush=True)
+
+
+if __name__=='__main__':
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--game',type=Path,required=True,help='Supported modded game')
+    parser.add_argument('--destination',type=Path,required=True,help='New separate profile')
+    parser.add_argument('--zig',default='zig')
+    parser.add_argument('--share-archives',action='store_true',help='Use hard links for immutable stock level and car archives on the same volume')
+    args=parser.parse_args()
+    zig=str(Path(args.zig).resolve()) if Path(args.zig).is_file() else args.zig
+    build(args.game,args.destination,zig,args.share_archives)

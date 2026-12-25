@@ -1,4 +1,7 @@
 typedef struct {float x,y,z,w,u,v;} Quad;
+#ifdef RCX_GEORGIA
+#include "georgia.h"
+#endif
 static HRESULT resolveFrame(Dev*d){
     IDirect3DDevice8 *r=d->real;
     DWORD token=0;D3DVIEWPORT8 vp={0};
@@ -45,6 +48,9 @@ static HRESULT WINAPI dev_Present(IDirect3DDevice8 *self,const RECT *src,const R
         D3DRECT rects[2]={{0,0,gap,d->rh},{d->rw-gap,0,d->rw,d->rh}};
         CALL(d->real,Clear,2,rects,D3DCLEAR_TARGET,0xff000000,1.0f,0);
     }
+#ifdef RCX_GEORGIA
+    gePresent(d);
+#endif
     if(d->uhd)resolveFrame(d);
     if((debug && d->frame%500==0 && d->frame<100000)||d->frame==30){
         trace("frame %lu / calls %lu, UI %lu 3D %lu",d->frame,d->calls,d->ui,d->world);
