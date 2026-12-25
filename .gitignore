@@ -1,0 +1,44 @@
+# Local IDE settings and system files
+/.idea/
+/.vs/
+/.vscode/
+Thumbs.db
+.DS_Store
+.env
+.env.*
+
+# Local shortcuts, installed game copies, backups and generated texture data
+/outputs/
+/work/original/
+/work/RallyTest/
+/work/Ultrawide/
+/work/RallyHD/*
+!/work/RallyHD/Data/
+/work/RallyHD/Data/*
+!/work/RallyHD/Data/RCX-Graphics.ini
+!/work/RallyHD/Data/xtreme.cfg
+/work/renderer_before_menu/
+/work/texture_work/
+/work/terrain_work/
+/work/veg_scratch/
+/work/distance_scratch/
+/work/leaves_scratch/
+/work/installer_scratch/
+
+# Compilers, generated files and diagnostic output
+/work/compiler/
+/work/zig-*/
+/work/renderer/warmup.c
+/work/texinfo/*.tsv
+/work/texinfo/inspect_*.png
+__pycache__/
+*.pyc
+*.exe
+*.dll
+*.lib
+*.obj
+*.pdb
+*.log
+*.lnk
+*.rcx
+*.tex

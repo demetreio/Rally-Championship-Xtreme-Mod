@@ -1,0 +1,254 @@
+using System;
+using System.IO;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Threading;
+using System.Windows.Forms;
+
+// Generate everything before switching any files. All moves stay on the
+// game volume, so originals keep their own ownership and access rules.
+public sealed class ModEngine {
+    const string Backup="RCX Graphics Backup";
+    const string Version="RCX 2.4";
+    const string LegacyRenderer="9ea89c14b81ce13147b6d65862af3630df20e949d2c0384ee6455af42e8dd361";
+    readonly string root,store,staged,saved;
+    readonly Action<int,string> progress;
+    public ModEngine(string folder,Action<int,string> notify) {
+        root=Path.GetFullPath(folder);
+        store=Path.Combine(root,Backup);
+        staged=Path.Combine(store,"Pending");
+        saved=Path.Combine(store,"Original");
+        progress=notify;
+    }
+    public static string Mode(string root) {
+        string folder=Path.Combine(root,Backup);
+        if(File.Exists(Path.Combine(folder,"Installed.txt")))return "installed";
+        if(File.Exists(Path.Combine(folder,"Prepared.txt")) || File.Exists(Path.Combine(folder,"Building.txt")))
+            return "interrupted";
+        return File.Exists(Path.Combine(root,"Rally.exe"))?"ready":"missing";
+    }
+    static string At(string folder,Assets.FileSpec f) {return Path.Combine(folder,f.Name.Replace('/','\\'));}
+    static void Require(bool ok,string message) {if(!ok)throw new IOException(message);}
+    static void NoLink(string path) {
+        try {
+            Require((File.GetAttributes(path)&FileAttributes.ReparsePoint)==0,
+                    "Setup cannot change a linked file or folder. Please choose a local game folder.\n"+path);
+        } catch(FileNotFoundException){} catch(DirectoryNotFoundException){}
+    }
+    static void Match(string file,string expected,string message) {
+        Require(File.Exists(file) && Assets.Hash(file)==expected,message+"\n"+file);
+    }
+    static void Move(string from,string to) {
+        try { File.Move(from,to); }
+        catch(Exception e) {
+            if(!(e is IOException || e is UnauthorizedAccessException))throw;
+            throw new IOException("Could not move this file\n"+from+"\nTo\n"+to+"\n"+e.Message);
+        }
+    }
+    static void Swap(string incoming,string live,string aside) {
+        // File.Replace attempts to merge security descriptors, which can fail
+        // on games copied from another Windows account. Neither move overwrites
+        // a file. Prepared.txt lets Recover resume even between these moves.
+        Move(live,aside);
+        try { Move(incoming,live); }
+        catch {
+            if(!File.Exists(live))Move(aside,live);
+            throw;
+        }
+    }
+    static void NewFile(string path,byte[] content) {
+        Directory.CreateDirectory(Path.GetDirectoryName(path));
+        using(var s=new FileStream(path,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
+            s.Write(content,0,content.Length);s.Flush(true);
+        }
+    }
+    static void Empty(string folder){
+        if(Directory.Exists(folder) && !Directory.EnumerateFileSystemEntries(folder).Any())
+            Directory.Delete(folder,false);
+    }
+    static void EmptyTree(string top){
+        foreach(var dir in new[]{@"Data\RCX-Grass",@"Data\Cars",@"Data\Levels","Data"})
+            Empty(Path.Combine(top,dir));
+        Empty(top);
+    }
+    void CheckGame(){
+        foreach(string name in new[]{"Rally","Rally4K"})
+            foreach(var proc in Process.GetProcessesByName(name))
+                using(proc){
+                    string path=null;
+                    try{path=proc.MainModule.FileName;}catch(InvalidOperationException){continue;}
+                    catch(System.ComponentModel.Win32Exception){}
+                    Require(path!=null && !String.Equals(Path.GetDirectoryName(path),root,StringComparison.OrdinalIgnoreCase),
+                            "Close Rally Championship Xtreme in this folder and try again.");
+                }
+    }
+    void SafePaths(Assets assets) {
+        Require(root.Length<160 && !root.StartsWith(@"\\"),"Choose a local game folder with a shorter path.");
+        NoLink(root);NoLink(store);
+        foreach(string marker in new[]{"Installed.txt","Prepared.txt","Building.txt"})
+            NoLink(Path.Combine(store,marker));
+        foreach(string baseDir in new[]{root,staged,saved}){
+            NoLink(baseDir);
+            foreach(string sub in new[]{"Data",@"Data\Levels",@"Data\Cars",@"Data\RCX-Grass"})
+                NoLink(Path.Combine(baseDir,sub));
+            foreach(var f in assets.Files)NoLink(At(baseDir,f));
+        }
+    }
+    void Originals(Assets assets) {
+        foreach(var f in assets.Files) {
+            var path=At(root,f);
+            if(f.Before==null)
+                Require(!File.Exists(path) && !Directory.Exists(path),
+                        "An existing mod or file is in the way. Choose the original game folder.\n"+path);
+            else Match(path,f.Before,"This game file is missing, modified or from another release. Choose a matching original installation.");
+        }
+    }
+    void Exclusive(bool restore){
+        using(var guard=new Mutex(false,@"Local\RCXGraphicsSetup24")){
+            bool locked=false;
+            try {
+                try {locked=guard.WaitOne(0);}catch(AbandonedMutexException){locked=true;}
+                Require(locked,"Another copy of setup is already working. Please wait until it finishes.");
+                CheckGame();
+                progress(1,"Checking the setup package");
+                using(var assets=new Assets()){
+                    SafePaths(assets);
+                    if(restore)Recover(assets);
+                    else Apply(assets);
+                }
+            } finally {if(locked)guard.ReleaseMutex();}
+        }
+    }
+    public void Install(){Exclusive(false);}
+    public void Restore(){Exclusive(true);}
+    void Apply(Assets a){
+        Require(!Directory.Exists(store) && !File.Exists(store),
+                "A backup already exists. Reopen setup and use Restore original before installing again.");
+        Require(!Directory.Exists(Path.Combine(root,@"Data\RCX-Grass")),
+                "This game folder already contains mod scenery. Choose your original installation.");
+        string launcher=Path.Combine(root,"Rally.exe"),settings=Path.Combine(root,@"Data\xtreme.cfg");
+        Match(launcher,Assets.BaseHash,"This version of Rally.exe is not supported. Choose the original 851,968-byte compatibility build.");
+        Require(File.Exists(settings) && new FileInfo(settings).Length==88,
+                "The display settings are missing or incompatible. Run the original game once and try again.");
+        var size=Screen.PrimaryScreen.Bounds;
+        byte[] cfg=File.ReadAllBytes(settings);
+        a.SetDisplay(File.ReadAllBytes(launcher),cfg,size.Width,size.Height);
+        progress(3,"Verifying 56 car archives and 37 stage archives");
+        Originals(a);
+        Require(new DriveInfo(Path.GetPathRoot(root)).AvailableFreeSpace>=2100000000L,
+                "Please free at least 2.1 GB on the game drive and try again.");
+        string building=Path.Combine(store,"Building.txt"),prepared=Path.Combine(store,"Prepared.txt");
+        string stamp=Version+"\n"+size.Width+"\n"+size.Height+"\n"+Assets.Hash(cfg)+"\n"+
+                     a.Files.Single(f=>f.Name=="rcx8.dll").After+"\n";
+        NewFile(building,System.Text.Encoding.ASCII.GetBytes(stamp));
+        try {
+            a.LoadMaterials();
+            int idx=0;
+            foreach(var f in a.Files){
+                int pc=idx<56?6+idx*18/56:idx<93?24+(idx-56)*60/37:84+(idx-93)*6/79;
+                string status=idx<56?"Rebuilding cars":idx<93?"Building stages":"Preparing scenery and display modes";
+                progress(pc,status+"  /  "+Path.GetFileName(f.Name));
+                byte[] bytes=a.Generate(f,At(root,f));
+                string path=At(staged,f);
+                NewFile(path,bytes);
+                Match(path,f.After,"Setup stopped because file verification failed.");
+                idx++;
+            }
+            progress(90,"Rechecking the game before switching files");
+            SafePaths(a);Originals(a);CheckGame();
+            Move(building,prepared);
+            idx=0;
+            foreach(var f in a.Files){
+                string path=At(root,f),original=At(saved,f);
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                if(f.Before!=null) {
+                    Directory.CreateDirectory(Path.GetDirectoryName(original));
+                    Swap(At(staged,f),path,original);
+                    Match(original,f.Before,"Unexpected change to the original file.");
+                } else Move(At(staged,f),path);
+                Match(path,f.After,"Error while installing a graphics file.");
+                if(idx++%4==0)progress(91+8*idx/a.Files.Count,"Backing up and applying the graphics mod");
+            }
+            EmptyTree(staged);
+            Move(prepared,Path.Combine(store,"Installed.txt"));
+        } catch(Exception problem){
+            try { Recover(a); }
+            catch(Exception undo){
+                throw new IOException("Setup stopped. Reopen it and restore the backup before playing.\n"+
+                    problem.GetBaseException().Message+"\n"+undo.GetBaseException().Message);
+            }
+            throw new IOException("Setup stopped and the original game is intact.\n"+problem.GetBaseException().Message);
+        }
+        progress(100,"Installed");
+    }
+    void Recover(Assets a){
+        string installed=Path.Combine(store,"Installed.txt"),prepared=Path.Combine(store,"Prepared.txt"),
+               building=Path.Combine(store,"Building.txt");
+        bool complete=File.Exists(installed),inProgress=File.Exists(prepared);
+        string marker=complete?installed:inProgress?prepared:building;
+        Require(File.Exists(marker),"There is no backup for this installation.");
+        string[] stamp=File.ReadAllLines(marker);
+        Require((stamp.Length==4 || stamp.Length==5) && stamp[0]==Version,
+                "This backup was made by a different version of setup.");
+        SafePaths(a);
+        if(complete || inProgress){
+            progress(5,"Checking the original backup");
+            // A rebuild can have a different DLL timestamp. Verify against
+            // the installed build, including the original four-line release.
+            var renderer=a.Files.Single(f=>f.Name=="rcx8.dll");
+            renderer.After=stamp.Length==4?LegacyRenderer:stamp[4];
+            Require(renderer.After.Length==64 && renderer.After.All(Uri.IsHexDigit),
+                    "The renderer checksum in this backup is invalid.");
+            // If interrupted partway through switching files, an original
+            // can still be in the live directory instead of the backup.
+            if(a.Launchers.Count==2){
+                Func<string,string> find=name=>File.Exists(Path.Combine(saved,name))?
+                        Path.Combine(saved,name):Path.Combine(root,name);
+                byte[] cfg=File.ReadAllBytes(find(@"Data\xtreme.cfg"));
+                Require(Assets.Hash(cfg)==stamp[3],"The backed up display settings have changed.");
+                a.SetDisplay(File.ReadAllBytes(find("Rally.exe")),cfg,int.Parse(stamp[1]),int.Parse(stamp[2]));
+            }
+            var undo=new List<Assets.FileSpec>();
+            foreach(var f in a.Files){
+                string path=At(root,f),copy=At(saved,f);
+                if(f.Before!=null && !File.Exists(copy)){
+                    Match(path,f.Before,"An original file could not be verified. Your backup has been kept.");
+                    continue;
+                }
+                if(f.Before!=null)Match(copy,f.Before,"An original file in the backup has changed.");
+                if(File.Exists(path)) {
+                    // The game can rewrite its settings. Restore the exact
+                    // original configuration while leaving all save data alone.
+                    if(f.Name!="Data/xtreme.cfg" && f.Name!="Data/RCX-Graphics.ini")
+                        Match(path,f.After,"A protected file has changed since installation. Move it aside and retry Restore.");
+                    Require(!File.Exists(At(staged,f)),"A pending file conflicts with this restore. The backup was kept.");
+                }
+                undo.Add(f);
+            }
+            CheckGame();
+            if(complete)Move(installed,prepared);
+            int i=0;
+            foreach(var f in undo){
+                string path=At(root,f),trash=At(staged,f);
+                Directory.CreateDirectory(Path.GetDirectoryName(trash));
+                if(f.Before!=null){
+                    if(File.Exists(path))Swap(At(saved,f),path,trash);
+                    else Move(At(saved,f),path);
+                    Match(path,f.Before,"Restore verification failed.");
+                } else if(File.Exists(path))Move(path,trash);
+                if(i++%4==0)progress(20+70*i/undo.Count,"Restoring the original game files");
+            }
+            Empty(Path.Combine(root,@"Data\RCX-Grass"));
+            Move(prepared,building);
+        }
+        progress(95,"Removing temporary setup files");
+        foreach(var f in a.Files){
+            string temp=At(staged,f);
+            if(File.Exists(temp))File.Delete(temp);
+        }
+        EmptyTree(staged);EmptyTree(saved);
+        File.Delete(building);Empty(store);
+        progress(100,"Original files restored");
+    }
+}

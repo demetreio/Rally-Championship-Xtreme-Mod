@@ -1,0 +1,7 @@
+* text=auto
+*.cfg binary
+*.gz binary
+*.bin binary
+*.png binary
+*.ini text eol=crlf
+*.tsv text eol=lf
