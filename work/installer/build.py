@@ -17,6 +17,7 @@ scratch = work/'installer_scratch'
 out = work.parent/'outputs'
 compiler = Path(os.environ['WINDIR'])/'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
 bundle = scratch/'scenery.zip'
+optional = scratch/'georgia.zip'
 codec = ['BuildTextures','BuildTerrain','BuildVegetation','Terrain','Meadow','Canopy',
          'DxtCodec','Skyline','LeafLitter','RoadSurface','WoodMaterials']
 
@@ -103,10 +104,36 @@ def payload(reference, built_here=False):
     print('Packed',bundle.stat().st_size,'bytes')
 
 
-def compile_setup():
+def digest_source():
     digest = sha256(bundle.read_bytes()).hexdigest()
+    extra = sha256(optional.read_bytes()).hexdigest() if optional.exists() else ''
     marker = scratch/'Digest.cs'
-    marker.write_text('internal static class Release { internal const string Hash="'+digest+'"; }\n')
+    marker.write_text('internal static class Release { internal const string Hash="'+digest+
+                      '"; internal const string Georgia="'+extra+'"; }\n')
+    return marker
+
+
+def build_stage(game, zig):
+    from georgia_pack import pack
+    original = original_data(game).parent
+    language_dir = original/'Data'
+    if not (language_dir/'English.txt').is_file():
+        language_dir = game/'Data'
+    tool = scratch/'StageSource.exe'
+    inputs = [work/'codec'/(name+'.cs') for name in codec]+[src/name for name in
+             ('Assets.cs','Archive.cs','Georgia.cs','GeorgiaSource.cs')]+[digest_source()]
+    subprocess.run([compiler,'/nologo','/codepage:65001','/optimize+','/platform:x64',
+                    '/main:GeorgiaSource','/define:BUILD_TEMPLATE','/r:System.Drawing.dll',
+                    '/r:System.Windows.Forms.dll','/r:System.Web.Extensions.dll',
+                    '/r:System.IO.Compression.dll','/r:System.IO.Compression.FileSystem.dll',
+                    '/resource:'+str(bundle)+',payload','/out:'+str(tool)]+inputs,check=True)
+    pack([tool],original,language_dir,optional,zig)
+
+
+def compile_setup():
+    if not optional.is_file():
+        raise ValueError('Rebuild setup with --game to include Georgian Rally.')
+    marker = digest_source()
     output = out/'Rally Xtreme Graphics Setup.exe'
     out.mkdir(exist_ok=True)
     inputs = [work/'codec'/(name+'.cs') for name in codec]+sorted(src.glob('*.cs'))+[marker]
@@ -118,25 +145,42 @@ def compile_setup():
     subprocess.run(args+['/out:'+str(scratch/'Icon.exe')]+inputs,check=True)
     subprocess.run([scratch/'Icon.exe','--icon',icon],check=True)
     subprocess.run(args+['/win32icon:'+str(icon),'/resource:'+str(bundle)+',payload',
-                         '/out:'+str(output)]+inputs,check=True)
+                         '/resource:'+str(optional)+',georgia','/out:'+str(output)]+inputs,check=True)
     print(output,output.stat().st_size,sha256(output.read_bytes()).hexdigest())
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    source = parser.add_mutually_exclusive_group()
-    source.add_argument('reference',nargs='?',type=Path,help='Verified 2.4 mod folder')
-    source.add_argument('--game',type=Path,help='Original game folder, or an installation with its restore backup')
+    parser.add_argument('reference',nargs='?',type=Path,help='Verified 2.4 mod folder')
+    parser.add_argument('--game',type=Path,help='Original game folder, or an installation with its restore backup')
     parser.add_argument('--zig',default='zig',help='Path to Zig 0.13.0 for --game')
+    parser.add_argument('--reuse-scenery', action='store_true',help='Use verified cached base scenery with --game')
     parser.add_argument('--pack-only',action='store_true',help='Build the payload without compiling setup')
     args = parser.parse_args()
+    if args.reference and not args.game:
+        if (args.reference/'RCX Graphics Backup/Installed.txt').is_file():
+            args.game = args.reference
+        elif args.pack_only or optional.is_file():
+            # Keep the original positional cache-refresh workflow available.
+            payload(args.reference)
+            if not args.pack_only:
+                compile_setup()
+            return
+        else:
+            parser.error('Supply --game for the first Georgian Rally build.')
     if args.game:
         zig = str(Path(args.zig).resolve()) if Path(args.zig).is_file() else args.zig
-        from_game(args.game,zig)
-    elif args.reference:
-        payload(args.reference)
+        if args.reference:
+            payload(args.reference)
+        elif not args.reuse_scenery:
+            from_game(args.game,zig)
+        elif not bundle.is_file():
+            parser.error('No cached base scenery. Omit --reuse-scenery.')
+        build_stage(args.game,zig)
+    elif args.reuse_scenery:
+        parser.error('Pass --game with the original installation for the optional course.')
     elif not bundle.is_file():
-        parser.error('No cached scenery. Provide --game or a 2.4 mod folder.')
+        parser.error('No cached scenery. Provide --game.')
     if not args.pack_only:
         compile_setup()
 

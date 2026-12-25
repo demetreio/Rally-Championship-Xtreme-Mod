@@ -10,7 +10,7 @@ Close the game. Use a clean, supported installation as the input for this test. 
 python -B work/installer/test_restore.py --game 'D:\Games\RallyExtreme'
 ```
 
-The test reads the 95 original files the installer manages and creates temporary copies under `work/installer_scratch`. It checks the backup, exercises a normal restore and simulates an interruption between the two file moves during recovery. Both runs compare SHA-256 hashes and check that a sample profile survives unchanged. To test recovery with another build, add `--restore-setup` followed by the path to the second setup executable.
+The test checks both the default installation (95 originals) and Georgian Rally (100 originals including the five language files). It creates temporary copies under `work/installer_scratch`. It checks the backup, exercises a normal restore and simulates an interruption between the two file moves during recovery. Each run compares SHA-256 hashes and checks that a sample profile survives unchanged. The Georgian run also checks the packed stage and both launchers. Use `--variant base` or `--variant georgia` to test one option, and `--normal-only` to skip interruptions. To test recovery with another build, add `--restore-setup` followed by the path to the second setup executable. Select `--variant base` for a version that predates Georgian Rally.
 
 ## Check display and scenery changes
 

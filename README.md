@@ -4,16 +4,21 @@ The Windows mod uses the primary display resolution or renders at 3840 × 2160 a
 
 ## Install and restore
 
-1. Close the game. Run `Rally Xtreme Graphics Setup.exe` on 64-bit Windows with .NET Framework 4.8 and at least 2.1 GB free on the game drive.
+1. Close the game. Run `Rally Xtreme Graphics Setup.exe` on 64-bit Windows with .NET Framework 4.8 and at least 2.1 GB free on the game drive (2.2 GB with Georgian Rally).
 2. Drag the original `Rally.exe` onto the window, or click **Browse**. The installer also finds the game if placed next to it.
-3. Click **Install mod**. Setup verifies the original files, builds the textures locally, and keeps the originals in `RCX Graphics Backup`. Keep that folder while using the mod.
-4. Choose **Play native** or **Play in 4K**. The two game executables are `Rally.exe` and `Rally4K.exe`. The latter scales 16:9 to fit with side bars on ultrawide displays.
+3. Optionally check **Install Georgian Rally** to add the 6.17 km Sabaduri Forest stage. The box is off by default.
+4. Click **Install mod**. Setup verifies the original files, builds the textures locally, and keeps the originals in `RCX Graphics Backup`. Keep that folder while using the mod.
+5. Choose **Play native** or **Play in 4K**. The two game executables are `Rally.exe` and `Rally4K.exe`. The latter scales 16:9 to fit with side bars on ultrawide displays.
+
+For Sabaduri Forest, choose **Single Stage → Georgia → Stage 1**. You can also press **G** on the stage selection screen. Georgia has its own selector and uses a vacant course record. All 24 original stages remain available. This one-stage event uses single-stage scoring. The championship calendar is unchanged.
+
+To change the optional stage selection after installing, restore the original files first, then run setup again with your preferred setting. The optional installation checks and backs up the five original menu language files. Restore with the same setup version to remove the stage and recover the original text.
 
 To undo the installation, open setup again, select the same game and use **Restore original**. Setup restores the previous game files and display configuration. It does not roll back saves, progress, profiles, or replays. If power is lost during installation, reopen setup to recover before launching the game.
 
 The supported version is the working 851,968-byte compatibility build below, with its input libraries and matching 56 car and 37 stage files. Other builds are rejected before the game is changed. Use a writable local game folder. Setup runs as the current Windows user. It runs offline. It includes the graphics renderer, original artwork, placement data and texture generation code. It reads the player's own game to produce both launchers and all updated archives.
 
-If an older setup shows **Recovery needed** and **Access to the path is denied**, leave the backup in place. Close the game and use **Restore original** with setup 2.4.1. It can resume a 2.4 restore and preserves the ownership of the original files. If a file is locked, close the program using it and retry.
+If an older setup shows **Recovery needed** and **Access to the path is denied**, leave the backup in place. Close the game and use **Restore original** with setup 2.5. It can resume a 2.4 restore and preserves the ownership of the original files. If a file is locked, close the program using it and retry.
 
 ## Build from a clean checkout
 
@@ -27,9 +32,19 @@ Set-Location RCE_mod
 python -B work/installer/build.py --game 'D:\Games\RallyExtreme' --zig 'D:\Tools\zig\zig.exe'
 ```
 
-If Zig 0.13.0 is on PATH, omit `--zig` and its argument. The builder reads the 93 original archives, compiles the 32-bit renderer and generates scenery for the 24 courses. If you select a game with a complete installation of this mod, the builder reads its preserved originals. It writes build data under `work/` and produces `outputs/Rally Xtreme Graphics Setup.exe`. The game folder stays unchanged during the build.
+If Zig 0.13.0 is on PATH, omit `--zig` and its argument. The builder reads the 93 original archives, compiles the 32-bit renderer and generates scenery for the 24 original courses and a separate package for Sabaduri Forest. The package contains the new mesh, textures, scenery, pace notes and edits for the player's local files. The installer reconstructs the new archive from a verified stage during installation. If you select a game with a complete installation of this mod, the builder reads its preserved originals. It writes build data under `work/` and produces `outputs/Rally Xtreme Graphics Setup.exe`. The game folder stays unchanged during the build.
 
 For installer-only C# changes, reuse the cached scenery by running `python -B work/installer/build.py`. Use the full command again after changing the renderer, scenery, artwork or recipe. For testing instructions and guidelines for pull requests, see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+To rebuild the Georgian Rally package after changing only that stage, repeat the full build command with `--reuse-scenery`. This reuses the cached graphics mod and rebuilds the optional renderer and stage. Setup runs offline without Python or Zig on the player's PC.
+
+## Georgian Rally sources
+
+The asphalt route follows Sh30 towards Tianeti. The builder smooths the road, blends the nearby terrain into the hills, and generates the trees, roadside details, timing gates and pace notes. The road and scenery are an approximation.
+
+- `work/georgia/sabaduri.geojson` contains the route and source way IDs. Road data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), licensed under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
+- `work/georgia/terrain.csv` and the route elevations use [Mapzen Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), Skadi N41E044. Global SRTM terrain data courtesy of the U.S. Geological Survey. The terrain grid spacing is 40 m.
+- `work/georgia/verify.py` reads the packed stage back and checks the driving line, collision data, timing gates, pace notes and scenery.
 
 ## Files
 

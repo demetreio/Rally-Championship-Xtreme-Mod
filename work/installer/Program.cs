@@ -5,7 +5,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 [assembly:AssemblyTitle("Rally Xtreme Graphics Setup")]
 [assembly:AssemblyDescription("Graphics mod installer and restore utility for Rally Championship Xtreme")]
-[assembly:AssemblyVersion("2.4.1.0")]
+[assembly:AssemblyVersion("2.5.0.0")]
 
 static class Program {
     [STAThread]
@@ -17,11 +17,11 @@ static class Program {
                 Path.GetFileName(Application.ExecutablePath).Equals("Icon.exe",StringComparison.OrdinalIgnoreCase)){
                 SetupForm.WriteIcon(args[1]);return 0;
             }
-            if(args.Length==2 && (args[0]=="--install" || args[0]=="--restore")){
+            if(args.Length==2 && (args[0]=="--install" || args[0]=="--install-georgia" || args[0]=="--restore")){
                 Console.WriteLine("Desktop "+Screen.PrimaryScreen.Bounds.Size);
                 var engine=new ModEngine(args[1],(n,text)=>Console.WriteLine("{0}% {1}",n,text));
-                if(args[0]=="--install")engine.Install();
-                else engine.Restore();
+                if(args[0]=="--restore")engine.Restore();
+                else engine.Install(args[0]=="--install-georgia");
                 return 0;
             }
             string initial=args.Length==1?args[0]:Application.StartupPath;

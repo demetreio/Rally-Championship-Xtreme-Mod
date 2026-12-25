@@ -11,6 +11,11 @@ using System.Windows.Forms;
 public sealed class ModEngine {
     const string Backup="RCX Graphics Backup";
     const string Version="RCX 2.4";
+    const string GeorgiaVersion="RCX 2.5 Georgia";
+    public static bool HasGeorgia(string root){
+        string marker=Path.Combine(root,Backup,"Installed.txt");
+        return File.Exists(marker) && File.ReadLines(marker).FirstOrDefault()==GeorgiaVersion;
+    }
     const string LegacyRenderer="9ea89c14b81ce13147b6d65862af3630df20e949d2c0384ee6455af42e8dd361";
     readonly string root,store,staged,saved;
     readonly Action<int,string> progress;
@@ -68,7 +73,8 @@ public sealed class ModEngine {
             Directory.Delete(folder,false);
     }
     static void EmptyTree(string top){
-        foreach(var dir in new[]{@"Data\RCX-Grass",@"Data\Cars",@"Data\Levels","Data"})
+        foreach(var dir in new[]{@"Data\RCX-Grass",@"Data\Cars",@"Data\Levels",@"Data\Pacenotes",
+                                 @"Data\FrontEnd\Tracks",@"Data\FrontEnd","Data"})
             Empty(Path.Combine(top,dir));
         Empty(top);
     }
@@ -90,7 +96,8 @@ public sealed class ModEngine {
             NoLink(Path.Combine(store,marker));
         foreach(string baseDir in new[]{root,staged,saved}){
             NoLink(baseDir);
-            foreach(string sub in new[]{"Data",@"Data\Levels",@"Data\Cars",@"Data\RCX-Grass"})
+            foreach(string sub in new[]{"Data",@"Data\Levels",@"Data\Cars",@"Data\RCX-Grass",
+                                       @"Data\Pacenotes",@"Data\FrontEnd",@"Data\FrontEnd\Tracks"})
                 NoLink(Path.Combine(baseDir,sub));
             foreach(var f in assets.Files)NoLink(At(baseDir,f));
         }
@@ -104,7 +111,7 @@ public sealed class ModEngine {
             else Match(path,f.Before,"This game file is missing, modified or from another release. Choose a matching original installation.");
         }
     }
-    void Exclusive(bool restore){
+    void Exclusive(bool restore,bool georgia){
         using(var guard=new Mutex(false,@"Local\RCXGraphicsSetup24")){
             bool locked=false;
             try {
@@ -113,6 +120,7 @@ public sealed class ModEngine {
                 CheckGame();
                 progress(1,"Checking the setup package");
                 using(var assets=new Assets()){
+                    if(georgia)assets.EnableGeorgia();
                     SafePaths(assets);
                     if(restore)Recover(assets);
                     else Apply(assets);
@@ -120,8 +128,8 @@ public sealed class ModEngine {
             } finally {if(locked)guard.ReleaseMutex();}
         }
     }
-    public void Install(){Exclusive(false);}
-    public void Restore(){Exclusive(true);}
+    public void Install(bool georgia=false){Exclusive(false,georgia);}
+    public void Restore(){Exclusive(true,false);}
     void Apply(Assets a){
         Require(!Directory.Exists(store) && !File.Exists(store),
                 "A backup already exists. Reopen setup and use Restore original before installing again.");
@@ -136,20 +144,21 @@ public sealed class ModEngine {
         a.SetDisplay(File.ReadAllBytes(launcher),cfg,size.Width,size.Height);
         progress(3,"Verifying 56 car archives and 37 stage archives");
         Originals(a);
-        Require(new DriveInfo(Path.GetPathRoot(root)).AvailableFreeSpace>=2100000000L,
-                "Please free at least 2.1 GB on the game drive and try again.");
+        Require(new DriveInfo(Path.GetPathRoot(root)).AvailableFreeSpace>=(a.Georgian?2200000000L:2100000000L),
+                "Please free at least "+(a.Georgian?"2.2":"2.1")+" GB on the game drive and try again.");
         string building=Path.Combine(store,"Building.txt"),prepared=Path.Combine(store,"Prepared.txt");
-        string stamp=Version+"\n"+size.Width+"\n"+size.Height+"\n"+Assets.Hash(cfg)+"\n"+
+        string stamp=(a.Georgian?GeorgiaVersion:Version)+"\n"+size.Width+"\n"+size.Height+"\n"+Assets.Hash(cfg)+"\n"+
                      a.Files.Single(f=>f.Name=="rcx8.dll").After+"\n";
         NewFile(building,System.Text.Encoding.ASCII.GetBytes(stamp));
         try {
             a.LoadMaterials();
             int idx=0;
             foreach(var f in a.Files){
-                int pc=idx<56?6+idx*18/56:idx<93?24+(idx-56)*60/37:84+(idx-93)*6/79;
+                int pc=idx<56?6+idx*18/56:idx<93?24+(idx-56)*60/37:84+(idx-93)*6/(a.Files.Count-93);
                 string status=idx<56?"Rebuilding cars":idx<93?"Building stages":"Preparing scenery and display modes";
+                if(f.Optional)status="Adding Georgian Rally";
                 progress(pc,status+"  /  "+Path.GetFileName(f.Name));
-                byte[] bytes=a.Generate(f,At(root,f));
+                byte[] bytes=a.Generate(f,At(root,f),staged);
                 string path=At(staged,f);
                 NewFile(path,bytes);
                 Match(path,f.After,"Setup stopped because file verification failed.");
@@ -189,8 +198,10 @@ public sealed class ModEngine {
         string marker=complete?installed:inProgress?prepared:building;
         Require(File.Exists(marker),"There is no backup for this installation.");
         string[] stamp=File.ReadAllLines(marker);
-        Require((stamp.Length==4 || stamp.Length==5) && stamp[0]==Version,
+        Require(((stamp.Length==4 || stamp.Length==5) && stamp[0]==Version) ||
+                (stamp.Length==5 && stamp[0]==GeorgiaVersion),
                 "This backup was made by a different version of setup.");
+        if(stamp[0]==GeorgiaVersion)a.EnableGeorgia();
         SafePaths(a);
         if(complete || inProgress){
             progress(5,"Checking the original backup");

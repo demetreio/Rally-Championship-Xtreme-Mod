@@ -21,10 +21,18 @@ public class SetupForm : Form
     private readonly Panel ready, manage, recovery, working;
     private readonly Button browse, action, close;
     private readonly ProgressBar bar;
+    private readonly CheckBox georgia;
+    private readonly Label stagePath;
     private readonly BackgroundWorker worker = new BackgroundWorker();
     private readonly ToolTip hint = new ToolTip();
     private string root, mode;
     private bool busy, restoring;
+
+    private sealed class SetupRequest
+    {
+        public string Folder;
+        public bool Restore, Georgia;
+    }
 
     public SetupForm(string initialFolder)
     {
@@ -84,12 +92,31 @@ public class SetupForm : Form
         Feature(2, "Automatic backup",
             "Reopen this installer to restore your original game files.");
 
+        Panel option = new Panel();
+        option.Bounds = Box(28, 165, 602, 48);
+        option.BackColor = Color.FromArgb(225, 238, 233);
+        ready.Controls.Add(option);
+        georgia = new CheckBox();
+        georgia.Bounds = Box(13, 4, 216, 40);
+        georgia.Text = "Install &Georgian Rally";
+        georgia.AccessibleName = "Install Georgian Rally";
+        georgia.AccessibleDescription = "Adds one stage in Sabaduri Forest, 6.17 kilometres.";
+        georgia.Font = Face(16, true);
+        georgia.ForeColor = Teal;
+        georgia.Cursor = Cursors.Hand;
+        georgia.Checked = false;
+        option.Controls.Add(georgia);
+        Caption(option, "Adds one stage in Sabaduri Forest (6.17 km).",
+            233, 4, 358, 40, 14, false, Ink);
+
         manage = Block(0, 208, W, 221, Paper);
         Caption(manage, "Choose a display mode", 28, 8, 600, 32, 19, true, Ink);
         PlayButton(28, "Play native", native, "Rally.exe", true);
         PlayButton(336, "Play in 4K", "3840 \u00d7 2160", "Rally4K.exe", false);
         Caption(manage, "4K scales to fit your screen. Ultrawide displays will show side bars.",
-            28, 154, 602, 48, 15, false, Muted);
+            28, 151, 602, 28, 15, false, Muted);
+        stagePath = Caption(manage, "Single Stage  >  Georgia  >  Stage 1    \u00b7    Sabaduri Forest",
+            28, 179, 602, 30, 15, true, Teal);
 
         recovery = Block(0, 208, W, 221, Paper);
         Caption(recovery, "Restore your original game files", 28, 23, 602, 36, 21, true, Ink);
@@ -111,6 +138,7 @@ public class SetupForm : Form
         Block(0, 429, W, 1, Edge);
         Panel footer = Block(0, 430, W, 84, Color.White);
         foot = Caption(footer, "", 28, 12, 297, 60, 14, false, Muted);
+        georgia.CheckedChanged += delegate { UpdateFooter(); };
         close = MakeButton(footer, "Close", 333, 20, 98, 44, false);
         close.Click += delegate { Close(); };
         action = MakeButton(footer, "", 443, 20, 187, 44, true);
@@ -177,9 +205,9 @@ public class SetupForm : Form
     }
     private void Feature(int index, string title, string detail)
     {
-        int y = 8 + index * 69;
-        Caption(ready, title, 86, y, 544, 25, 16, true, Ink);
-        Caption(ready, detail, 86, y + 25, 544, 24, 15, false, Muted);
+        int y = 1 + index * 53;
+        Caption(ready, title, 86, y, 544, 23, 16, true, Ink);
+        Caption(ready, detail, 86, y + 23, 544, 23, 15, false, Muted);
     }
     private void PlayButton(int x, string title, string subtitle, string exe, bool primary)
     {
@@ -215,8 +243,16 @@ public class SetupForm : Form
             Error("Choose a game folder", "Drop one Rally.exe or one game folder here.");
         else SelectGame(paths[0], true);
     }
+    private void UpdateFooter()
+    {
+        if (busy) return;
+        foot.Text = mode == "installed" ? "Original files backed up." :
+            mode == "interrupted" ? "Backup available." :
+            (georgia.Checked ? "2.2" : "2.1") + " GB of free space required.";
+    }
     private void SelectGame(string path, bool report)
     {
+        bool installedGeorgia = false;
         try
         {
             string folder = String.IsNullOrWhiteSpace(path) ? "" : Path.GetFullPath(path);
@@ -228,6 +264,9 @@ public class SetupForm : Form
                 Error("Game not found", "Select Rally.exe in your Rally Championship Xtreme game folder.");
                 return;
             }
+            installedGeorgia = next == "installed" && ModEngine.HasGeorgia(folder);
+            if (next != "ready" || !String.Equals(root, folder, StringComparison.OrdinalIgnoreCase))
+                georgia.Checked = false;
             root = folder;
             mode = next;
         }
@@ -245,6 +284,8 @@ public class SetupForm : Form
         state.Text = missing ? "" : installed ? "Mod installed" : interrupted ? "Recovery needed" : "Game found";
         state.ForeColor = interrupted ? Color.FromArgb(160, 74, 10) : Teal;
         ready.Visible = !installed && !interrupted;
+        georgia.Enabled = mode == "ready";
+        stagePath.Visible = installedGeorgia;
         manage.Visible = installed;
         recovery.Visible = interrupted;
         working.Visible = false;
@@ -253,7 +294,7 @@ public class SetupForm : Form
         action.Text = installed || interrupted ? "&Restore original\u2026" : "&Install mod";
         StyleButton(action, !installed && !missing);
         StyleButton(browse, missing);
-        foot.Text = installed ? "Original files backed up." : interrupted ? "Backup available." : "2.1 GB of free space required.";
+        UpdateFooter();
         AcceptButton = missing ? browse : mode == "ready" ? action : null;
     }
     private void BeginAction(object sender, EventArgs e)
@@ -264,6 +305,9 @@ public class SetupForm : Form
             "Restore the original game files from the automatic backup and remove the graphics mod?" +
             Environment.NewLine + Environment.NewLine + root, "Restore original game",
             MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+        SetupRequest request = new SetupRequest {
+            Folder = root, Restore = restoring, Georgia = !restoring && georgia.Checked
+        };
         busy = true;
         AcceptButton = null;
         browse.Enabled = close.Enabled = action.Visible = false;
@@ -273,15 +317,17 @@ public class SetupForm : Form
         state.ForeColor = Teal;
         foot.Text = "";
         SetProgress(0, "Checking the game folder\u2026");
-        worker.RunWorkerAsync();
+        worker.RunWorkerAsync(request);
     }
-    private void Run(object sender, DoWorkEventArgs e)
+    private static void Run(object sender, DoWorkEventArgs e)
     {
-        ModEngine engine = new ModEngine(root, delegate(int value, string message) {
-            worker.ReportProgress(value, message);
+        SetupRequest request = (SetupRequest)e.Argument;
+        BackgroundWorker background = (BackgroundWorker)sender;
+        ModEngine engine = new ModEngine(request.Folder, delegate(int value, string message) {
+            background.ReportProgress(value, message);
         });
-        if (restoring) engine.Restore();
-        else engine.Install();
+        if (request.Restore) engine.Restore();
+        else engine.Install(request.Georgia);
     }
     private void SetProgress(int value, string message)
     {
@@ -335,20 +381,20 @@ public class SetupForm : Form
         Graphics g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.ScaleTransform(scale, scale);
-        g.TranslateTransform(28, 11);
+        g.TranslateTransform(28, 3);
         using (Brush circle = new SolidBrush(Color.FromArgb(225, 238, 233)))
         using (Pen pen = new Pen(Teal, 1.8f))
         {
             pen.LineJoin = LineJoin.Round;
             pen.StartCap = pen.EndCap = LineCap.Round;
-            for (int i = 0; i < 3; i++) g.FillEllipse(circle, 0, 69 * i, 44, 44);
+            for (int i = 0; i < 3; i++) g.FillEllipse(circle, 0, 53 * i, 44, 44);
             g.DrawRectangle(pen, 11, 13, 22, 15);
             g.DrawLine(pen, 22, 28, 22, 32);
             g.DrawLine(pen, 17, 32, 27, 32);
-            g.TranslateTransform(0, 69);
+            g.TranslateTransform(0, 53);
             g.DrawLines(pen, new Point[] { new Point(9, 30), new Point(18, 14), new Point(28, 30), new Point(9, 30) });
             g.DrawLines(pen, new Point[] { new Point(22, 20), new Point(26, 13), new Point(35, 30), new Point(28, 30) });
-            g.TranslateTransform(0, 69);
+            g.TranslateTransform(0, 53);
             g.DrawArc(pen, 12, 12, 20, 20, 219, 291);
             g.DrawLines(pen, new Point[] { new Point(9, 21), new Point(12, 16), new Point(17, 19) });
             g.DrawLines(pen, new Point[] { new Point(22, 17), new Point(22, 23), new Point(26, 25) });

@@ -11,12 +11,13 @@ using System.Threading.Tasks;
 
 // Keep the release recipe separate from the player's files. Every resulting
 // archive must match the verified reference, including its compressed data.
-internal sealed class Assets : IDisposable {
+internal sealed partial class Assets : IDisposable {
     internal const string BaseHash="66bc16017420ccab8a88731023036ed90920f1dcd455255d973400288ff59a1c";
     internal class FileSpec {
         internal readonly string Name;
         internal string Before,After;
         internal int Config=-1;
+        internal bool Optional;
         internal readonly List<string[]> Jobs=new List<string[]>();
         internal FileSpec(string name,string before,string after) {
             Name=name;Before=before;After=after;
@@ -34,8 +35,8 @@ internal sealed class Assets : IDisposable {
     }
     internal static string Hash(byte[] bytes) {using(var s=new MemoryStream(bytes,false))return Hash(s);}
     internal static string Hash(string path) {using(var s=File.OpenRead(path))return Hash(s);}
-    byte[] Get(string name) {
-        var entry=zip.GetEntry(name);
+    byte[] Get(string name,ZipArchive package=null) {
+        var entry=(package??zip).GetEntry(name);
         if(entry==null)throw new InvalidDataException("Setup is missing "+name);
         using(var s=entry.Open())using(var buf=new MemoryStream((int)entry.Length)){
             s.CopyTo(buf);
@@ -100,6 +101,13 @@ internal sealed class Assets : IDisposable {
                     throw new InvalidDataException("4K launcher verification failed.");
                 if(!four && width==3440 && height==1440 && f.After!="783ec72b513781575d97f762995c72b9b1f03917df0189a442cf232b9e26321e")
                     throw new InvalidDataException("Ultrawide launcher verification failed.");
+                if(Georgian){
+                    Put(exe,0xb7c2c,Encoding.ASCII.GetBytes("sabaduri1\0"));
+                    Put(exe,0xb74f8+32,BitConverter.GetBytes(6.166f));
+                    f.After=Hash(exe);
+                    if(four && f.After!="839da2d8908d218f676dd5dcd379a92b331dadf61241dda3041e3d5fe196febf")
+                        throw new InvalidDataException("Georgian Rally launcher verification failed.");
+                }
             }
         }
     }
@@ -129,8 +137,9 @@ internal sealed class Assets : IDisposable {
         if(Hash(data)!=job[2])throw new InvalidDataException("Texture verification failed at entry "+job[1]+" ("+key+").");
         return data;
     }
-    internal byte[] Generate(FileSpec f,string path) {
+    internal byte[] Generate(FileSpec f,string path,string staged=null) {
         if(Launchers.ContainsKey(f.Name))return Launchers[f.Name];
+        if(f.Optional)return StageFile(f,path,staged);
         if(f.Name=="Data/RCX-Grass/woods.bin"){
             using(var src=new MemoryStream(Get("trees.png")))using(var dst=new MemoryStream()){
                 WoodMaterials.Write(src,dst);return dst.ToArray();
@@ -153,5 +162,5 @@ internal sealed class Assets : IDisposable {
         if(f.Config>=0)updates.Add(f.Config,RcxArchive.ExtendCamera(archive.Read(f.Config)));
         return archive.Build(updates);
     }
-    public void Dispose(){zip.Dispose();}
+    public void Dispose(){if(georgia!=null)georgia.Dispose();zip.Dispose();}
 }
