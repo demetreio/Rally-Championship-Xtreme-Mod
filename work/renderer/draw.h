@@ -36,7 +36,7 @@ static BOOL uiDraw(Dev*d, char mode, UINT n, const void*data, UINT stride){
     BOOL flat=(fvf&0xe)==D3DFVF_XYZRHW;
     if(flat||d->flat)++d->ui;else ++d->world;
     BOOL correct=d->world>65 || d->classicMenu;
-    uiViewport(d,d->flat&&!flat&&correct);
+    uiViewport(d,d->flat&&!flat&&correct && mode!='P');
     if(d->uiViewport)placeUI(d,mode,n,data,stride);
     if(debug && (d->draws<30 || (d->frame>=50&&d->frameTrace<100) || (d->frame%500==32&&d->frame<60000&&d->calls<=5))){
         float *a=(float*)data;
@@ -65,7 +65,11 @@ static const void *adjust(Dev*d,const void *src,UINT count,UINT stride){
 }
 static HRESULT WINAPI dev_DrawPrimitiveUP(IDirect3DDevice8 *self,D3DPRIMITIVETYPE t,UINT n,const void *data,UINT stride){
     Dev*d=(Dev*)self;
-    if(uiDraw(d,'U',n,data,stride))data=adjust(d,data,needed(t,n),stride);
+    float pause[32];
+    BOOL panel=d->main && d->flat && t==D3DPT_TRIANGLESTRIP && n==2 && data && stride==32 &&
+        pauseQuad(&d->pause,d->w,d->h,d->rw,d->rh,data,pause);
+    if(panel)data=pause;
+    if(uiDraw(d,panel?'P':'U',n,data,stride))data=adjust(d,data,needed(t,n),stride);
     return CALL(d->real,DrawPrimitiveUP,t,n,data,stride);
 }
 static HRESULT WINAPI dev_DrawIndexedPrimitiveUP(IDirect3DDevice8 *self,D3DPRIMITIVETYPE t,UINT first,UINT count,UINT n,const void *idx,D3DFORMAT fmt,const void *data,UINT stride){
@@ -81,6 +85,8 @@ static HRESULT WINAPI dev_DrawPrimitive(IDirect3DDevice8 *self,D3DPRIMITIVETYPE 
 static HRESULT WINAPI dev_DrawIndexedPrimitive(IDirect3DDevice8 *self,D3DPRIMITIVETYPE t,UINT first,UINT count,UINT start,UINT n){
     Dev*d=(Dev*)self;
     uiDraw(d,'B',n,NULL,0);
+    if(d->uiViewport && t==D3DPT_TRIANGLELIST && n==2 && count==4 && pauseDimmer(&d->pause,d->real))
+        uiViewport(d,FALSE);
     HRESULT hr=CALL(d->real,DrawIndexedPrimitive,t,first,count,start,n);
     if(SUCCEEDED(hr) && d->verge && d->main && !d->flat)drawVerge(d);
     return hr;

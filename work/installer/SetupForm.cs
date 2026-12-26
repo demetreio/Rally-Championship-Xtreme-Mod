@@ -63,7 +63,7 @@ public class SetupForm : Form
 
         Panel header = Block(0, 0, W, 94, Navy);
         header.Paint += PaintHeader;
-        Caption(header, "MOD INSTALLER    /    3.0", 29, 13, 420, 22, 13, true, Orange);
+        Caption(header, "MOD INSTALLER    /    3.2.3", 29, 13, 420, 22, 13, true, Orange);
         Caption(header, "Rally Championship Xtreme", 27, 31, 515, 48, 32, true, Color.White);
 
         Caption(this, "Game folder", 28, 106, 170, 28, 16, true, Ink);
@@ -96,7 +96,7 @@ public class SetupForm : Form
         stages=Option(2, "Stage scenery", "Upgrade roads, grass and distant scenery on the 24 original stages.");
         trees=Option(3, "Solid tree trunks", "Add collisions to the extra trees on the original stages.");
         controls=Option(4, "Xbox and keyboard", "Use analog steering and triggers, then set your own driving controls.");
-        georgia=Option(5, "Georgian Rally", "Add Sabaduri Forest as a separate 6.17 km stage with solid trees.");
+        georgia=Option(5, "Georgian Rally", "Add Sabaduri Forest (6.17 km) and Turtle Lake Uphill (2.56 km).");
         foreach (CheckBox check in new[]{fourK,cars,stages,trees,controls,georgia})
             check.CheckedChanged+=delegate { UpdateFooter(); };
         advice=Caption(ready,"",28,323,684,35,13,true,Teal);
@@ -269,6 +269,8 @@ public class SetupForm : Form
         if(p.HasFlag(Parts.Georgia))installed.Add("Georgian Rally");
         selection.Text=String.Join("   \u00b7   ",installed);
         stagePath.Text=p.HasFlag(Parts.Georgia)?
+            File.Exists(Path.Combine(root,@"Data\Levels\turtlelk2.rcx"))?
+            "Single Stage  >  Georgia  >  1  Sabaduri Forest   /   2  Turtle Lake Uphill":
             "Single Stage  >  Georgia  >  Stage 1     /     Sabaduri Forest":
             "Your original rally schedule and stage selection are unchanged.";
     }

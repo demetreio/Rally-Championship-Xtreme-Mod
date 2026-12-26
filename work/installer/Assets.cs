@@ -41,7 +41,7 @@ internal static class Options {
         int space=50;
         if(choice.HasFlag(Parts.Cars))space+=650;
         if(choice.HasFlag(Parts.Stages))space+=choice.HasFlag(Parts.Trees)?1700:1450;
-        if(choice.HasFlag(Parts.Georgia))space+=100;
+        if(choice.HasFlag(Parts.Georgia))space+=180;
         return space;
     }
     internal static string Space(Parts choice){
@@ -139,10 +139,10 @@ internal sealed partial class Assets : IDisposable {
     }
     FileSpec georgiaTemplate;
     bool filtered;
-    internal void SelectParts(Parts parts){
+    internal void SelectParts(Parts parts,string georgiaManifest="manifest"){
         if(filtered)return; // Recover may run on the same instance after an interrupted swap.
         Options.Validate(parts);
-        if(parts.HasFlag(Parts.Georgia))EnableGeorgia();
+        if(parts.HasFlag(Parts.Georgia))EnableGeorgia(georgiaManifest);
         if(parts.HasFlag(Parts.Trees))EnableSolidTrees();
         bool stages=parts.HasFlag(Parts.Stages);
         if(Georgian && !stages)
@@ -220,8 +220,14 @@ internal sealed partial class Assets : IDisposable {
                 if(Georgian){
                     Put(exe,0xb7c2c,Encoding.ASCII.GetBytes("sabaduri1\0"));
                     Put(exe,0xb74f8+32,BitConverter.GetBytes(6.166f));
+                    if(!singleStage){
+                        Put(exe,0xb7c20,Encoding.ASCII.GetBytes("turtlelk2\0"));
+                        Put(exe,0xb74f8+60+32,BitConverter.GetBytes(2.562f));
+                    }
                     f.After=Hash(exe);
-                    if(four && f.After!="839da2d8908d218f676dd5dcd379a92b331dadf61241dda3041e3d5fe196febf")
+                    if(four && f.After!=(singleStage?
+                        "839da2d8908d218f676dd5dcd379a92b331dadf61241dda3041e3d5fe196febf":
+                        "b6237b5fb7720ffdd2db170c8397494a82daf54c927b2758e4720d7bcfdb9129"))
                         throw new InvalidDataException("Georgian Rally launcher verification failed.");
                 }
                 if(controls){
@@ -237,7 +243,10 @@ internal sealed partial class Assets : IDisposable {
                     Put(exe,0x45f81,new byte[]{0x6a,0xff,0xff,0x15,0x44,0x12,0x4a,0,0xc3});
                     f.After=Hash(exe);
                     if(four || (width==3440 && height==1440)){
-                        string expected=Georgian?
+                        string expected=Georgian && !singleStage?
+                            (four?"b3b5dfc7e89bd4639154b94a167f9ce5c089cd775d47fcce722915113b3408b3":
+                                  "cea8b3112f069b7c9219e8d921c0f8358b2cb7a93669d246eb8fc2966c9a3646"):
+                            Georgian?
                             (four?"273343fe5272778aa3ce542524aed707090d87ddf917d6d1e31c075c872ac084":
                                   "dfd2e66d404d26d1ea89fa4f01ac26c3ebd6240ef49f66282487258f2d3963f2"):
                             (four?"f5fa8e5ab4b7bbe4244cabefeb30c822ddde1d5860614a7509e3b649d10900e5":

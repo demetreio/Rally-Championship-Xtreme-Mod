@@ -9,7 +9,7 @@ int main(void){
     unsigned total=0,trees=0,triangles=0,types=0;
     int stages=24;
 #ifdef RCX_GEORGIA
-    stages=25;
+    stages=26;
 #endif
     Woodland solid={.enabled=FALSE};
     for(int stage=1;stage<=stages;stage++){
@@ -48,6 +48,7 @@ int main(void){
         if(stage==24)assert(trees==221058);
         // Sabaduri has 18,458 native canopies and the renderer draws the rest.
         if(stage==25)assert(solid.count==18403);
+        if(stage==26)assert(solid.count==6735);
     }
     closeWoods(&solid);
     closeWoods(&woods);

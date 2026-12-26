@@ -1,8 +1,8 @@
 """Build the Georgian profile's UI in memory. All filenames are relative to Data.
 
 Single Stage has six fixed country buttons and four numbered stage buttons.
-The renderer supplies the seventh selector. Its backing track is the unused
-record 16, leaving the original six rallies and their 24 courses intact.
+The renderer uses spare track records 16 and 17 for a seventh rally, leaving
+the original six rallies and their 24 courses intact.
 """
 from pathlib import Path
 import math
@@ -41,6 +41,28 @@ _TEXT = {
 }
 
 
+_SUMMER = {
+    'English': 'Late summer, dry and clear',
+    'French': "Fin de l'été, temps sec et clair",
+    'German': 'Spätsommer, trocken und klar',
+    'Italian': 'Fine estate, asciutto e sereno',
+    'Spanish': 'Final del verano, seco y despejado',
+}
+
+_TURTLE = {
+    'English': 'Climb from Tbilisi to Turtle Lake. Brake before the hairpins and '
+               'keep your speed up on the steep exits.',
+    'French': 'Montez de Tbilissi au lac des Tortues. Freinez avant les épingles '
+              'et gardez votre vitesse dans les montées.',
+    'German': 'Von Tiflis hinauf zum Schildkrötensee. Bremse vor den Kehren und '
+              'nimm Schwung in die steilen Anstiege mit.',
+    'Italian': 'Sali da Tbilisi al lago delle Tartarughe. Frena prima dei tornanti '
+               'e mantieni lo slancio sui tratti ripidi.',
+    'Spanish': 'Sube desde Tiflis al lago de las Tortugas. Frena antes de las '
+               'horquillas y mantén la velocidad en las pendientes.',
+}
+
+
 def _fields(raw):
     # The five CP1252 language files wrap paragraphs on different lines.
     # Only a trailing comma terminates a logical string.
@@ -62,14 +84,18 @@ def _localize(raw, language):
     unused, notes, season, surface = _TEXT[language]
     # The engine reserves six records per rally even though only four are
     # normally populated. Count logical strings, not source-file line numbers.
-    ids = [base+16 for base in (470, 512, 548, 584)]
-    before = [raw[slice(*fields[i])].decode('cp1252') for i in ids]
-    if before != [unused, unused, '', '']:
-        raise ValueError(f'Track 16 already in use in {language}.txt')
-    values = ('Sabaduri Forest', notes, season, surface)
+    changes = {}
+    for track, title, tips in ((16,'Sabaduri Forest',notes),
+                               (17,'Turtle Lake Uphill',_TURTLE[language])):
+        ids = [base+track for base in (470, 512, 548, 584)]
+        before = [raw[slice(*fields[i])].decode('cp1252') for i in ids]
+        if before != [unused, unused, '', '']:
+            raise ValueError(f'Track {track} already in use in {language}.txt')
+        weather = season if track==16 else _SUMMER[language]
+        changes.update(zip(ids, (title, tips, weather, surface)))
     result = bytearray(raw)
-    for i, value in reversed(list(zip(ids, values))):
-        result[slice(*fields[i])] = value.encode('cp1252')
+    for i in sorted(changes,reverse=True):
+        result[slice(*fields[i])] = changes[i].encode('cp1252')
     if len(_fields(result)) != len(fields):
         raise ValueError('Language table size changed')
     return bytes(result)
@@ -177,7 +203,7 @@ def _line(pixels, start, end, radius, colour):
                 pixels[j*256+i] = tuple(round(a+(b-a)*opacity) for a,b in zip(old,colour))
 
 
-def _route(points):
+def _route(points, turtle=False):
     # Fit the timed section, excluding the lead-in and run-out geometry.
     x, z = zip(*[(x, z) for x, _, z in points])
     span = max(max(x)-min(x), max(z)-min(z))
@@ -193,7 +219,7 @@ def _route(points):
             value = slope*6 + math.cos(y*.11+x*.053)*1.5
             v = round(value) + (8 if value % 3 < .23 else 0)
             a = min(255, min(x,y,255-x,255-y)*16)
-            pixels.append((29+v, 66+v, 60+v, a))
+            pixels.append((18+v, 63+v, 85+v, a) if turtle else (29+v, 66+v, 60+v, a))
     for radius, colour in ((3.45, _INK), (1.85, _IVORY)):
         for start, end in zip(line, line[1:]):
             _line(pixels,start,end,radius,colour)
@@ -206,36 +232,45 @@ def _route(points):
         for x in range(-6,6):
             if (x//3+y//3)%2:
                 pixels[(fy+y)*256+fx+x] = _INK
-    _text(pixels,256,22,22,'N',_IVORY)
-    _line(pixels,(24,33),(24,49),1,_IVORY)
-    for end in [(20,39),(28,39)]:
-        _line(pixels,(24,33),end,1,_IVORY)
+    # Turtle Lake starts in the upper left. Keep the compass off its pin.
+    north = 231 if turtle else 24
+    _text(pixels,256,north-2,22,'N',_IVORY)
+    _line(pixels,(north,33),(north,49),1,_IVORY)
+    for dx in (-4,4):
+        _line(pixels,(north,33),(north+dx,39),1,_IVORY)
     credit = '© OpenStreetMap contributors'
     _text(pixels,256,(252-len(credit)*6)//2,228,credit,_IVORY)
     return pixels
 
 
-def build(data: Path, points: list[tuple[float,float,float]], art: Path) -> dict[str,bytes]:
-    """Generate profile-local UI replacements without changing the source game."""
+def _timed(points):
     if len(points) < 42:
         raise ValueError('Expected a timed road with 20 extra knots at each end')
     road = points[20:-20]
     distance = sum(math.dist(a,b) for a,b in zip(road,road[1:]))
-    if not math.isfinite(distance):
-        raise ValueError('Non-finite route length')
+    if not math.isfinite(distance) or distance <= 0:
+        raise ValueError('Invalid route length')
+    return road, distance
+
+
+def build(data: Path, points, art: Path, turtle_points) -> dict[str,bytes]:
+    """Generate profile-local UI replacements without changing the source game."""
     outputs = {}
     for language in _TEXT:
         name = f'{language}.txt'
         if language == 'English' or (data/name).is_file():
             outputs[name] = _localize((data/name).read_bytes(), language)
-    route = _route(road)
-    outputs['FrontEnd/Tracks/sabaduri1.tex'] = _texture(256,256,route)
-    for name in ('Tracks/RallyGeorgia.tex', 'stagegeo 1.tex', 'stagegeo 2.tex'):
-        tex = (art/Path(name).name).read_bytes()
-        width,height = (512,512) if name.startswith('Tracks/') else (1024,2048)
-        levels = height.bit_length()
-        size = 24+sum(4*max(1,width>>i)*max(1,height>>i) for i in range(levels))
-        if (len(tex)!=size or struct.unpack_from('<6I',tex)!=(0xda7adde,1,width,height,21,levels)):
-            raise ValueError(f'Invalid pre-race texture: {name}')
-        outputs['FrontEnd/'+name] = tex
+    for suffix,track,knots in (('', 'sabaduri1', points), ('2', 'turtlelk2', turtle_points)):
+        road,_ = _timed(knots)
+        route = _route(road, turtle=bool(suffix))
+        outputs[f'FrontEnd/Tracks/{track}.tex'] = _texture(256,256,route)
+        for name in (f'Tracks/RallyGeorgia{suffix}.tex',
+                     f'stagegeo{suffix} 1.tex', f'stagegeo{suffix} 2.tex'):
+            tex = (art/Path(name).name).read_bytes()
+            width,height = (512,512) if name.startswith('Tracks/') else (1024,2048)
+            levels = height.bit_length()
+            size = 24+sum(4*max(1,width>>i)*max(1,height>>i) for i in range(levels))
+            if len(tex)!=size or struct.unpack_from('<6I',tex)!=(0xda7adde,1,width,height,21,levels):
+                raise ValueError(f'Invalid pre-race texture: {name}')
+            outputs['FrontEnd/'+name] = tex
     return outputs

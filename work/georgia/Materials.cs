@@ -1,4 +1,4 @@
-// Sabaduri Forest. All distances in the material generators are metres.
+// Georgian Rally. All distances in the material generators are metres.
 // No source bitmaps are required. The art is deterministic across builds.
 using System;
 using System.IO;
@@ -40,7 +40,7 @@ public static class Materials
         readonly Random rng;
         readonly byte[] pixels;
         readonly Field shadow, shade, boughs, gaps, bed, grain;
-        readonly bool road, gravel;
+        readonly bool road, gravel, uphill;
 
         double U() { return rng.NextDouble(); }
         double Jitter() { return U() + U() - 1; }
@@ -49,12 +49,13 @@ public static class Materials
             return new Field(rng, Math.Max(2, (int)Math.Round(across / metres)),
                              Math.Max(2, (int)Math.Round(length / metres)));
         }
-        public Tile(int w, int h, double metresX, double metresY, string kind, int seed)
+        public Tile(int w, int h, double metresX, double metresY, string kind, int seed, bool turtle=false)
         {
             width = w; height = h;
             across = metresX; length = metresY;
             sx = w / across; sy = h / length;
             rng = new Random(seed);
+            uphill = turtle;
             road = kind == "road"; gravel = kind == "shoulder";
             pixels = new byte[4 * w * h];
             shadow = Noise(3.2); shade = Noise(1.13);
@@ -87,10 +88,14 @@ public static class Materials
                 Math.Max(Math.Abs(x - .81 + .08*(z-16))-.34, Math.Abs(z-16)-.71)) + ragged;
             value -= 12 * Sat(.5 - joint * 30) + 12 * Sat(1 - Math.Abs(joint)*21);
             double dust = Sat((ax - 2.99 + .09 * mid + .04 * high)*4);
-            Dye(i, value+9*dust, value+2, value+4-10*dust, 1);
+            if (uphill) {
+                // Refreshed asphalt, a continuous centre line and pale dusty edges.
+                value = 86 + noise - 5*wear + 17*dust;
+                Dye(i, value+6*dust, value+1, value+3-9*dust, 1);
+            } else Dye(i, value+9*dust, value+2, value+4-10*dust, 1);
 
             double xEdge = Math.Abs(ax-2.98) - .052;
-            double dash = Math.Max(ax-.059, Math.Abs((z%10)-5)-1.54);
+            double dash = uphill ? ax-.065 : Math.Max(ax-.059, Math.Abs((z%10)-5)-1.54);
             double paint = Sat(.5 - Math.Min(xEdge, dash)*72 + .26*grit + .25*high);
             if (paint > 0) {
                 double erosion = Sat(.85 + .31*mid + .5*high + .64*grit);
@@ -111,6 +116,11 @@ public static class Materials
                 double light = 14*low + 12*mid + 17*gaps.At(u,v) + 24*high + 37*grit;
                 double soil = gravel ? Ease(Sat(u*1.35 - .18 + .17*mid + .07*grit)) : 1;
                 double moss = Sat(.44 + mid*.55 - low*.41 + .29*high);
+                if (uphill) {
+                    Dye(i, Mix(152,121-42*moss,soil)+light, Mix(141,105-5*moss,soil)+light,
+                        Mix(121,57-10*moss,soil)+light*.8,1);
+                    continue;
+                }
                 Dye(i, Mix(123, 86-17*moss, soil)+light, Mix(114, 66+21*moss, soil)+light,
                     Mix(99, 43+6*moss, soil)+light*.8, 1);
             }
@@ -184,7 +194,7 @@ public static class Materials
             for (int i=0; i<strokes; i++)
                 Stroke(U()*width, U()*height, rng.Next(8, road ? 122 : 49), U()*Tau, true);
 
-            int leaves = road ? 240 : gravel ? 820 : 11600;
+            int leaves = uphill ? (road ? 44 : gravel ? 280 : 2600) : road ? 240 : gravel ? 820 : 11600;
             for (int j=0; j<leaves; j++) {
                 double u = U(), v = U();
                 if (road) {
@@ -214,6 +224,12 @@ public static class Materials
         {
             Base();
             Detail();
+            WriteTile(path,pixels,width,height);
+        }
+
+        public static void WriteTile(string path,byte[] pixels,int width,int height)
+        {
+            if (pixels.Length!=width*height*4) throw new InvalidDataException("Unexpected tile size");
             int levels = 1;
             for (int n=Math.Max(width,height); n>1; n>>=1) levels++;
             using (var output = new BinaryWriter(File.Create(path))) {
@@ -253,8 +269,16 @@ public static class Materials
     public static void Main(string[] args)
     {
         if (args.Length != 2) throw new ArgumentException("Expected an output directory and event poster");
+        if (args[0]=="--menu") {
+            StageMenu.Write(args[1]);
+            return;
+        }
         Directory.CreateDirectory(args[0]);
         RallyArt.Write(args[1],args[0]);
+        Tile.WriteTile(Path.Combine(args[0],"turtle-buildings.tex"),BuildingArt.Pixels(),2048,2048);
+        new Tile(512,1024,6.4,20,"road",7948,true).Write(Path.Combine(args[0],"turtle-road.tex"));
+        new Tile(256,1024,1.4,6,"shoulder",9602,true).Write(Path.Combine(args[0],"turtle-shoulder.tex"));
+        new Tile(1024,1024,10,10,"ground",6943,true).Write(Path.Combine(args[0],"turtle-ground.tex"));
         new Tile(512,1024,6.4,20,"road",1030).Write(Path.Combine(args[0],"road.tex"));
         new Tile(256,1024,1.4,6,"shoulder",2104).Write(Path.Combine(args[0],"shoulder.tex"));
         new Tile(1024,1024,10,10,"ground",3006).Write(Path.Combine(args[0],"ground.tex"));

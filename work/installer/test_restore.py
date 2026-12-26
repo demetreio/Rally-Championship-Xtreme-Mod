@@ -107,6 +107,8 @@ def check_launcher(path, original, parts, ratio):
     if 'georgia' in parts:
         changes[0xb7c2c] = b'sabaduri1\0'
         changes[0xb74f8 + 32] = struct.pack('<f', 6.166)
+        changes[0xb7c20] = b'turtlelk2\0'
+        changes[0xb74f8 + 60 + 32] = struct.pack('<f', 2.562)
     data = bytearray(path.read_bytes())
     actual = hashlib.sha256(data).hexdigest()
     for start, required in changes.items():
@@ -143,7 +145,10 @@ def check_variant(target, before, parts):
         for name in LANGUAGES:
             if b'Sabaduri Forest' not in (target/name).read_bytes():
                 raise RuntimeError(f'Missing Sabaduri name in {name}')
+            if b'Turtle Lake Uphill' not in (target/name).read_bytes():
+                raise RuntimeError(f'Missing Turtle Lake name in {name}')
         print('Verified Sabaduri Forest', verify.verify(target/'Data'), flush=True)
+        print('Verified Turtle Lake Uphill', verify.verify(target/'Data',26), flush=True)
 
 
 def exercise(game, setup, restore_setup, interrupted, variant='base',

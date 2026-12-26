@@ -38,8 +38,8 @@ static void openWoods(Woodland *s,int course){
                 // props, so a car can never hit an invisible tree.
                 if(!s->enabled && p.kind>=6)continue;
 #ifdef RCX_GEORGIA
-                // The native map contains every other Sabaduri canopy.
-                if(course==25 && p.kind<6 && !(i&1))continue;
+                // Both Georgian maps contain every other canopy.
+                if((course==25 || course==26) && p.kind<6 && !(i&1))continue;
 #endif
                 a[s->count++]=p;
                 if(p.kind<6)trees++;

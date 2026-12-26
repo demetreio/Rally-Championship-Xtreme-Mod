@@ -1,6 +1,6 @@
 # Rally Championship Xtreme Mod
 
-**[Download RCX-Mod-Setup.exe](https://github.com/demetreio/Rally-Championship-Xtreme-Mod/releases/download/v3.0.1/RCX-Mod-Setup.exe)** · [Release notes](https://github.com/demetreio/Rally-Championship-Xtreme-Mod/releases/tag/v3.0.1) · [Restore the game](#restore-or-change-upgrades)
+**[Download RCX-Mod-Setup.exe](https://github.com/demetreio/Rally-Championship-Xtreme-Mod/releases/download/v3.2.3/RCX-Mod-Setup.exe)** · [Release notes](https://github.com/demetreio/Rally-Championship-Xtreme-Mod/releases/tag/v3.2.3) · [Restore the game](#restore-or-change-upgrades)
 
 Put **one file** beside `Rally.exe`, open it and choose your upgrades. The installer uses your copy of Rally Championship Xtreme, works offline and saves the originals so you can undo the changes.
 
@@ -12,13 +12,12 @@ Use a complete, unmodified Windows copy of **Rally Championship Xtreme**. If you
 
 - Use 64-bit Windows with .NET Framework 4.8 and a local folder you can write to, such as `D:\Games\RallyExtreme`.
 - Use a landscape primary display of at least 1024 × 720. Before installing, set the desktop to the resolution you want to use in the game.
-- Leave at least **2.5 GB free** on the game drive for all upgrades. The installer shows the space needed for your selection.
-- **Already using v3.0.0?** Close setup and replace just `RCX-Mod-Setup.exe` with v3.0.1. Open it again to see the new buttons. Your installed upgrades and backup stay in place.
-- To upgrade from an older version or change your options, [restore the originals](#restore-or-change-upgrades) first.
+- Leave at least **2.6 GB free** on the game drive for all upgrades. The installer shows the space needed for your selection.
+- **Upgrading from an earlier installer?** Close the game and use [Restore original](#restore-or-change-upgrades) before installing v3.2.3. Keep the backup folder until the restore finishes. If you no longer have your old installer, v3.2.3 can restore backups from v3.0 through v3.2.2.
 
 ### 2. Download the installer and put it beside Rally.exe
 
-Download **[RCX-Mod-Setup.exe](https://github.com/demetreio/Rally-Championship-Xtreme-Mod/releases/download/v3.0.1/RCX-Mod-Setup.exe)** (98.8 MiB). You can also find it under **Releases → v3.0.1 → Assets**. The source code downloads are for developers.
+Download **[RCX-Mod-Setup.exe](https://github.com/demetreio/Rally-Championship-Xtreme-Mod/releases/download/v3.2.3/RCX-Mod-Setup.exe)** (108.8 MiB). You can also find it under **Releases → v3.2.3 → Assets**. The source code downloads are for developers.
 
 Move the EXE into the folder that contains the game's `Rally.exe`. In File Explorer, these items should be together.
 
@@ -38,9 +37,9 @@ You don't need to create a settings file, install development tools or copy any 
 <details>
 <summary>Optional download check</summary>
 
-Open PowerShell in this folder and run `Get-FileHash -LiteralPath .\RCX-Mod-Setup.exe -Algorithm SHA256`. The v3.0.1 installer should match the following value, ignoring letter case.
+Open PowerShell in this folder and run `Get-FileHash -LiteralPath .\RCX-Mod-Setup.exe -Algorithm SHA256`. The v3.2.3 installer should match the following value, ignoring letter case.
 
-`03968c7b3f85b51ee760c41a11d1c293bd327f20261ec16a8407fbdd5f7f3f6c`
+`b22ddb24b61c357eeaaadb5af784acc00ac06be77421ed68ef89aa37e59d8d7b`
 
 </details>
 
@@ -48,7 +47,7 @@ Open PowerShell in this folder and run `Get-FileHash -LiteralPath .\RCX-Mod-Setu
 
 Double-click **RCX-Mod-Setup.exe**. Check the **Game folder** shown at the top. Setup also recognizes a single game folder one level below it. If the path is missing or wrong, click **Browse…** and select `Rally.exe`, or drop the game folder onto the window.
 
-Every install includes support for your display resolution, centered 4:3 menus, corrected race gauges and an automatic backup. Clear all the boxes for just those changes. **Reset choices** brings back the recommended selection. **Georgian Rally** is off by default. This example shows it switched on.
+Every install includes support for your display resolution, centered 4:3 menus, corrected race gauges, a larger centered pause menu and an automatic backup. Clear all the boxes for just those changes. **Reset choices** brings back the recommended selection. **Georgian Rally** is off by default. This example shows it switched on.
 
 ![Updated edition with all six optional upgrades selected and the Install mod button at the bottom right](docs/images/options.png)
 
@@ -59,7 +58,7 @@ Every install includes support for your display resolution, centered 4:3 menus, 
 | **Stage scenery** | Updated roads, grass, leaf cover, trees, roadside objects and distant scenery on the 24 original stages. <br/>![RCX-20261226-075531-390-1920x1080-00.png](docs/images/RCX-20261226-075531-390-1920x1080-00.png)![RCX-20261226-075049-042-3440x1440-00.png](docs/images/RCX-20261226-075049-042-3440x1440-00.png)|
 | **Solid tree trunks** | The extra trees on the original stages stop the car. Requires **Stage scenery**. Leave this off for decorative trees. |
 | **Xbox and keyboard** | Analog steering and triggers, plus configurable driving controls. Requires the updated edition. |
-| **Georgian Rally** | Adds Sabaduri Forest as a separate 6.17 km stage with solid trees. Works independently of **Stage scenery**. Requires the updated edition. <br/>![RCX-20261226-074726-653-3440x1440-00.png](docs/images/RCX-20261226-074726-653-3440x1440-00.png)![RCX-20261226-074735-857-3440x1440-00.png](docs/images/RCX-20261226-074735-857-3440x1440-00.png)|
+| **Georgian Rally** | Adds [Sabaduri Forest and Turtle Lake Uphill](#georgian-rally) as separate timed stages with solid trees. Works independently of **Stage scenery**. Requires the updated edition. <br/>![RCX-20261226-074726-653-3440x1440-00.png](docs/images/RCX-20261226-074726-653-3440x1440-00.png)![RCX-20261226-074735-857-3440x1440-00.png](docs/images/RCX-20261226-074735-857-3440x1440-00.png)|
 
 **Original edition** users can choose the four graphics options. Setup disables the two options that depend on the updated launcher. See [supported game versions](#supported-game-versions) if your copy looks different.
 
@@ -67,7 +66,7 @@ Every install includes support for your display resolution, centered 4:3 menus, 
 
 Click **Install mod** once. Leave the installer open while it verifies the game files, builds the selected upgrades and saves the originals. Texture and scenery upgrades take longer. Wait for **Ready to race** before starting the game.
 
-![Setup rebuilding the Scottish stage files with a progress bar showing 40 percent](docs/images/installing.png)
+![Setup building stage archives and showing installation progress](docs/images/installing.png)
 
 Keep the **RCX Graphics Backup** folder and the installer in the game folder. Setup uses that backup to restore the previous files and display settings.
 
@@ -79,7 +78,22 @@ Reopen **RCX-Mod-Setup.exe** any time to see the installed upgrades, start the g
 
 - **Play ultrawide** runs `Rally.exe` at the saved game resolution, such as 3440 × 1440 or 5120 × 1440. For standard aspect ratios the button says **Play**. The resolution appears below the label.
 - **Play in 4K** runs `Rally4K.exe`. On an ultrawide screen, blank bars at the sides keep the 16:9 picture in proportion. Both modes center the menus.
-- **Georgian Rally** appears under **Single Stage → Georgia → Stage 1**. You can also press **G** on the stage selection screen. Sabaduri Forest has its own artwork and scoring. All original stages and the championship calendar remain available.
+- **Georgian Rally** adds two courses under **Single Stage → Georgia** on the updated edition.
+
+## Georgian Rally
+
+Select **Georgia**, then choose the stage name above the blue panels. The selected name turns blue. Press the silver **STAGE 1** or **STAGE 2** button below the description to start. You can also press **G** to open Georgia and press it again to switch stages. The mouse and Xbox menu pointer both work, and each selection plays the original menu click.
+
+| Stage | Length | Route |
+| --- | ---: | --- |
+| 1 · Sabaduri Forest | 6.17 km | Follow Sh30 toward Tianeti through the forest. |
+| 2 · Turtle Lake Uphill | 2.56 km | Climb from Vake Park to Turtle Lake in Tbilisi, from about 520 m to 699 m. |
+
+On Turtle Lake Uphill the three main switchbacks turn right, left, then left. Look for the wooden fence near the apartments, the museum gatehouses and the stone tower at the last tight bend. The buildings, five sections of wooden fence and four steel guardrails are solid. Driveways and the museum entrance remain open.
+
+![Turtle Lake Uphill selected above the stage details and silver Stage 2 button](docs/images/turtle-lake-menu.png)
+
+All 24 original stages and the championship schedule remain available. Replays recorded on the mirrored v3.1 preview of Turtle Lake may no longer follow the road.
 
 ## Configure a controller or keyboard
 
@@ -108,7 +122,7 @@ Restore puts back the original game files and display settings. If setup created
 | **No game found** | Extract or install the game first. Click **Browse…** and select the game's `Rally.exe`. If you have several copies, check the selected folder carefully. |
 | **Check this folder** or a missing file | Check for `Mss32.dll`, `Data\Cars` and `Data\Levels`. Use a complete game folder. The mod does not supply missing game files. |
 | **Xbox and keyboard** or **Georgian Rally** is unavailable | Check the edition shown above the folder. Both options require the supported updated launcher. |
-| **Solid tree trunks** is unavailable | Select **Stage scenery**, then enable **Solid tree trunks**. Sabaduri Forest always has solid trees. |
+| **Solid tree trunks** is unavailable | Select **Stage scenery**, then enable **Solid tree trunks**. Both Georgian stages always have solid trees. |
 | Unsupported launcher, archive or settings | Restore earlier mods or select a clean, matching copy. A matching filename or file size alone is insufficient. Keep your saves and backups. |
 | **Recovery needed** after an interruption | Leave `RCX Graphics Backup` intact. Close the game, reopen setup beside it and use **Restore original…** before playing or reinstalling. |
 | Access denied or a locked file | Close the game and other copies of setup. Use a writable local folder with a short path. Keep the entire folder and backup together if moving an existing install. Retry restore with this version. |
@@ -143,8 +157,10 @@ The mod uses original tree and ground texture sheets created with OpenAI image g
 
 ### Georgian Rally sources
 
-The asphalt route follows Sh30 towards Tianeti. The builder smooths the road, blends the nearby terrain into the hills, and generates the trees, roadside details, timing gates and pace notes. The road and scenery are an approximation.
+The builder smooths the roads, blends the nearby terrain into the hills, and generates trees, roadside details, timing gates and pace notes. Both stages approximate the real roads and scenery.
 
 - `work/georgia/sabaduri.geojson` contains the route and source way IDs. Road data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), licensed under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
-- `work/georgia/terrain.csv` and the route elevations use [Mapzen Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), Skadi N41E044. Global SRTM terrain data courtesy of the U.S. Geological Survey. The terrain grid spacing is 40 m.
-- `work/georgia/sabaduri.png` is original artwork made with OpenAI image generation. `RallyArt.cs` prepares the two panels and the event logo. The renderer selects them only for Georgia.
+- `work/georgia/turtle.geojson` includes the approach and [Turtle Lake Ascent](https://www.openstreetmap.org/way/194145652). `work/georgia/lake.py` uses a simplified [Turtle Lake shoreline](https://www.openstreetmap.org/way/28043570). Both use data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
+- `work/georgia/buildings.py` uses approximate building positions and dimensions from © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/), including ways 92717457, 1238955128, 1238955129, 854190032, 511201696, 511201694 and [1365807810](https://www.openstreetmap.org/way/1365807810). `BuildingArt.cs` generates the facade, roof and paving materials. The installer contains no street photos.
+- `work/georgia/terrain.csv`, `work/georgia/turtle.csv` and the route elevations use [Mapzen Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), Skadi N41E044. Global SRTM terrain data courtesy of the U.S. Geological Survey. The terrain grid spacing is 40 m.
+- `work/georgia/sabaduri.png` is original artwork made with OpenAI image generation. `RallyArt.cs` prepares the two panels and the event logo. It also draws the original Turtle Lake illustration and prepares separate panels for Stage 2.

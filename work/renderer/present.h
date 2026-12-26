@@ -55,6 +55,7 @@ static HRESULT WINAPI dev_Present(IDirect3DDevice8 *self,const RECT *src,const R
     if((debug && d->frame%500==0 && d->frame<100000)||d->frame==30){
         trace("frame %lu / calls %lu, UI %lu 3D %lu",d->frame,d->calls,d->ui,d->world);
     }
+    d->pause.centerY=0;
     d->frame++;d->calls=d->ui=d->world=0;
     return CALL(d->real,Present,src,dest,win,dirty);
 }

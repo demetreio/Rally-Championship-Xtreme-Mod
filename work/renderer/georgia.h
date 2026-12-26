@@ -1,51 +1,91 @@
 // Georgian Rally extension for the one supported 32-bit menu layout.
-// The original game allocates 36 track records. ID 16 has no stock course.
+// The original game allocates 36 track records. IDs 16 and 17 have no stock courses.
 // Keep the original country and stage handlers, including their transition
 // to the car screen. This module is compiled only for the separate profile.
+typedef void (__fastcall *GePlaySample)(DWORD sample,DWORD flags);
 typedef struct {
-    IDirect3DTexture8 *button[3];
-    BOOL ready,enabled,down,chosen,entering;
-    IDirect3DTexture8 *poster[3];
+    GePlaySample playSample;
+    IDirect3DTexture8 *button[5]; // two country states, two stage panels, local pointer
+    BOOL ready,enabled,second,down,entering;
+    int chosen; // zero for stock, otherwise the selected local slot (4 or 5)
+    IDirect3DTexture8 *poster[2][3];
     DWORD masked,attempted,panels;
     int lastScreen,lastTrack;
+    BOOL prepared,painted,highlight;
+    float x,y;
 } GeorgianMenu;
 static GeorgianMenu ge;
+#ifndef FIELD
 #define FIELD(address) (*(volatile int*)(uintptr_t)(address))
+#endif
+static void geBeforePointer(Dev*d,int screen);
 #include "georgia_art.h"
 static void geRelease(void){
-    for(int i=0;i<3;i++){FREECOM(ge.button[i]);FREECOM(ge.poster[i]);}
+    for(int i=0;i<5;i++)FREECOM(ge.button[i]);
+    for(int course=0;course<2;course++)
+        for(int i=0;i<3;i++)FREECOM(ge.poster[course][i]);
     memset(&ge,0,sizeof(ge));
+}
+static BOOL geButton(IDirect3DDevice8 *r,int i){
+    static const char *names[]={"RCX-Grass\\georgia0.bgra","RCX-Grass\\georgia1.bgra",
+                                "RCX-Grass\\georgia-card.bgra","RCX-Grass\\georgia-card2.bgra",
+                                "FrontEnd\\MousePointer.tex"};
+    int width=i==4?32:i>=2?1024:512, height=i==4?32:i>=2?1024:128;
+    FILE *f=fopen(names[i],"rb");
+    if(!f)return FALSE;
+    if(i==4){
+        DWORD h[6];
+        if(fread(h,4,6,f)!=6 || h[0]!=0xda7adde || h[1]!=1 || h[2]!=32 || h[3]!=32 ||
+           h[4]!=D3DFMT_A8R8G8B8){fclose(f);return FALSE;}
+    }
+    HRESULT hr=CALL(r,CreateTexture,width,height,1,0,D3DFMT_A8R8G8B8,D3DPOOL_MANAGED,&ge.button[i]);
+    D3DLOCKED_RECT b;
+    if(FAILED(hr)||FAILED(CALL(ge.button[i],LockRect,0,&b,NULL,0))){
+        fclose(f);FREECOM(ge.button[i]);return FALSE;
+    }
+    BOOL ok=b.pBits && b.Pitch>=width*4;
+    for(int j=0;j<height&&ok;++j)
+        ok=fread((BYTE*)b.pBits+j*b.Pitch,1,width*4,f)==(size_t)width*4;
+    CALL(ge.button[i],UnlockRect,0);
+    fclose(f);
+    if(!ok)FREECOM(ge.button[i]);
+    return ok;
 }
 static BOOL geLoad(IDirect3DDevice8 *r){
     if((uintptr_t)GetModuleHandleA(NULL)!=0x400000 ||
         memcmp((void*)0x4b7c2c,"sabaduri1",10)!=0 ||
         memcmp((void*)0x4b7c74,"scottish2",10)!=0 ||
         GetFileAttributesA("Levels\\sabaduri1.rcx")==INVALID_FILE_ATTRIBUTES)return FALSE;
-    for(int i=0;i<3;++i){
-        char file[80];
-        int width=i==2?1024:512, height=i==2?1024:128;
-        if(i==2)strcpy(file,"RCX-Grass\\georgia-card.bgra");
-        else snprintf(file,sizeof(file),"RCX-Grass\\georgia%d.bgra",i);
-        FILE *f=fopen(file,"rb");
-        if(!f)return FALSE;
-        HRESULT hr=CALL(r,CreateTexture,width,height,1,0,D3DFMT_A8R8G8B8,D3DPOOL_MANAGED,&ge.button[i]);
-        D3DLOCKED_RECT b;
-        if(FAILED(hr)||FAILED(CALL(ge.button[i],LockRect,0,&b,NULL,0))){fclose(f);return FALSE;}
-        BOOL ok=b.pBits && b.Pitch>=width*4;
-        for(int j=0;j<height&&ok;++j)
-            ok=fread((BYTE*)b.pBits+j*b.Pitch,1,width*4,f)==(size_t)width*4;
-        CALL(ge.button[i],UnlockRect,0);
-        fclose(f);
-        if(!ok)return FALSE;
-    }
+    for(int i=0;i<3;++i)if(!geButton(r,i))return FALSE;
+    // The stock Single Stage handler plays Click 2 through RCX's own mixer.
+    // Only bind it on the known x86 call site and matching playback stub.
+    if(!memcmp((const void*)0x43cacd,"\x8b\x0d\x48\x99\x6b\x00\x33\xd2\xe8\x66\x2f\x04\x00",13) &&
+       !memcmp((const void*)0x47fa40,"\x6a\x00\xe8\xc9\xfd\xff\xff\xc3",8))
+        ge.playSample=(GePlaySample)0x47fa40;
+    geButton(r,4); // Only needed on drivers that convert the cursor texture.
     trace("Georgian Rally: optional course 16 / Sabaduri Forest");
+    // Older single-course profiles have neither the new slot nor its card.
+    ge.second=!memcmp((void*)0x4b7c20,"turtlelk2",10) &&
+        GetFileAttributesA("Levels\\turtlelk2.rcx")!=INVALID_FILE_ATTRIBUTES && geButton(r,3);
+    if(ge.second)trace("Georgian Rally: optional course 17 / Turtle Lake Uphill");
     return TRUE;
 }
-static void geDraw(Dev*d,BOOL highlight,float mx,float my,BOOL intro){
+static BOOL geBlit(Dev*d,float frame,float l,float t,float w,float h){
+    float x=(d->rw-frame)*.5f+frame*l/800-.5f,y=d->rh*t/600-.5f;
+    float xx=x+frame*w/800,yy=y+d->rh*h/600;
+    Quad q[4]={{x,y,.5f,1,0,0},{xx,y,.5f,1,1,0},
+               {x,yy,.5f,1,0,1},{xx,yy,.5f,1,1,1}};
+    return SUCCEEDED(CALL(d->real,DrawPrimitiveUP,D3DPT_TRIANGLESTRIP,2,q,sizeof(Quad)));
+}
+
+static BOOL geLayer(Dev*d,BOOL highlight,float mx,float my,BOOL intro,BOOL inScene){
     IDirect3DDevice8*r=d->real;
     DWORD token=0;
-    if(FAILED(CALL(r,CreateStateBlock,D3DSBT_ALL,&token)))return;
-    if(SUCCEEDED(CALL(r,BeginScene))){
+    D3DVIEWPORT8 previous;
+    if(FAILED(CALL(r,GetViewport,&previous)) ||
+       FAILED(CALL(r,CreateStateBlock,D3DSBT_ALL,&token)))return FALSE;
+    BOOL ok=FALSE;
+    if(inScene || SUCCEEDED(CALL(r,BeginScene))){
         D3DVIEWPORT8 vp={0,0,d->rw,d->rh,0,1};
         CALL(r,SetViewport,&vp);CALL(r,SetVertexShader,D3DFVF_XYZRHW|D3DFVF_TEX1);
         CALL(r,SetPixelShader,0);
@@ -55,6 +95,7 @@ static void geDraw(Dev*d,BOOL highlight,float mx,float my,BOOL intro){
         GS(SRCBLEND,D3DBLEND_SRCALPHA);GS(DESTBLEND,D3DBLEND_INVSRCALPHA);
         GS(CULLMODE,D3DCULL_NONE);GS(FOGENABLE,FALSE);GS(LIGHTING,FALSE);
         GS(STENCILENABLE,FALSE);GS(WRAP0,0);GS(COLORWRITEENABLE,15);
+        GS(CLIPPLANEENABLE,0);GS(FILLMODE,D3DFILL_SOLID);
         GT(COLOROP,D3DTOP_SELECTARG1);GT(COLORARG1,D3DTA_TEXTURE);
         GT(ALPHAOP,D3DTOP_SELECTARG1);GT(ALPHAARG1,D3DTA_TEXTURE);
         GT(MAGFILTER,D3DTEXF_LINEAR);GT(MINFILTER,D3DTEXF_LINEAR);GT(MIPFILTER,D3DTEXF_NONE);
@@ -66,42 +107,31 @@ static void geDraw(Dev*d,BOOL highlight,float mx,float my,BOOL intro){
         float frame=d->classicMenu?min((float)d->rw,d->rh*4.f/3):d->rw;
         if(intro){
             geStill(d,frame);
-            goto end_draw;
-        }
-        float x=(d->rw-frame)*.5f+frame*110/800-.5f,y=d->rh*100.f/600-.5f;
-        float w=frame*144/800,h=d->rh*36.f/600;
-        Quad q[4]={{x,y,.5f,1,0,0},{x+w,y,.5f,1,1,0},{x,y+h,.5f,1,0,1},{x+w,y+h,.5f,1,1,1}};
-        CALL(r,DrawPrimitiveUP,D3DPT_TRIANGLESTRIP,2,q,sizeof(Quad));
-        if(ge.chosen){
-            x=(d->rw-frame)*.5f+frame*420/800-.5f;y=d->rh*85.f/600-.5f;
-            w=frame*360/800;h=d->rh*440.f/600;
-            Quad panel[4]={{x,y,.5f,1,0,0},{x+w,y,.5f,1,1,0},{x,y+h,.5f,1,0,1},{x+w,y+h,.5f,1,1,1}};
-            CALL(r,SetTexture,0,(IDirect3DBaseTexture8*)ge.button[2]);
-            CALL(r,DrawPrimitiveUP,D3DPT_TRIANGLESTRIP,2,panel,sizeof(Quad));
-        }
-        // RCX draws the pointer into the back buffer before our menu layer.
-        if((mx>=110&&mx<=254&&my>=100&&my<=136) ||
-           (ge.chosen&&mx>=420&&mx<=780&&my>=85&&my<=525)){
-            CALL(r,SetTexture,0,NULL);
-            CALL(r,SetVertexShader,D3DFVF_XYZRHW|D3DFVF_DIFFUSE);
-            GT(COLORARG1,D3DTA_DIFFUSE);GT(ALPHAARG1,D3DTA_DIFFUSE);
-            float sx=frame/800,sy=d->rh/600.f;
-            x=(d->rw-frame)*.5f+mx*sx-.5f;y=my*sy-.5f;
-            typedef struct {float x,y,z,w;DWORD c;} Pointer;
-            for(int j=0;j<2;j++){
-                DWORD c=j?0xffffffff:0xff0a2430;
-                Pointer tri[3]={{x+j*sx,y+2*j*sy,.5f,1,c},
-                                {x+(3+.5f*j)*sx,y+(16-2*j)*sy,.5f,1,c},
-                                {x+(12-2*j)*sx,y+(11-.5f*j)*sy,.5f,1,c}};
-                CALL(r,DrawPrimitiveUP,D3DPT_TRIANGLELIST,1,tri,sizeof(Pointer));
+            ok=TRUE;
+        }else{
+            ok=geBlit(d,frame,110,100,144,36);
+            if(ok && ge.chosen){
+                CALL(r,SetTexture,0,(IDirect3DBaseTexture8*)ge.button[ge.chosen==5?3:2]);
+                ok=geBlit(d,frame,420,85,360,440);
+            }
+            // A driver may have converted the pointer and lost its signature.
+            // Repaint the same local pointer above the controls at Present.
+            if(!inScene && ge.button[4] && ((mx>=99 && mx<=259 && my>=73 && my<=136) ||
+                (ge.chosen && mx>=409 && mx<=785 && my>=70 && my<=521))){
+                CALL(r,SetTexture,0,(IDirect3DBaseTexture8*)ge.button[4]);
+                geBlit(d,frame,mx-13,my,32,32);
             }
         }
-end_draw:
-        CALL(r,EndScene);
+        if(!inScene)CALL(r,EndScene);
 #undef GS
 #undef GT
     }
     CALL(r,ApplyStateBlock,token);CALL(r,DeleteStateBlock,token);
+    CALL(r,SetViewport,&previous);
+    return ok;
+}
+static void geDraw(Dev*d,BOOL highlight,float mx,float my,BOOL intro){
+    geLayer(d,highlight,mx,my,intro,FALSE);
 }
 // These fields belong to this version's in-process race and menu data only.
 // Controller offsets +48 and +54 mirror the current local course, +50 the
@@ -119,8 +149,8 @@ static BOOL geCountryHit(float x,float y){
                             y>=origin[i][1] && y<=origin[i][1]+24)return TRUE;
     return FALSE;
 }
-// In Single Stage the stock form still owns Stage 1. Hide the other
-// three hit targets while the one-course card covers them. Use only the
+// The original Stage 1 button launches whichever Georgian tab is active.
+// Hide the other three hit targets while the card covers them. Use only the
 // current form's registered widgets, never pointers from a previous page.
 static void geStageControls(BOOL mask){
     if(!mask && !ge.masked)return;
@@ -134,7 +164,7 @@ static void geStageControls(BOOL mask){
         if(!item || FIELD(item+0xbc)!=8 || FIELD(item+0xc8)!=FIELD(def+12) ||
            memcmp((const char*)(item+12),"Stage",5)!=0 || *(char*)(item+17)!='1'+i)continue;
         if(mask && (FIELD(item)&2)){
-            if(!ge.masked)trace("Georgian Rally: Stage 1 only");
+            if(!ge.masked)trace("Georgian Rally: using the Stage 1 launch button");
             ge.masked|=1u<<i;
             FIELD(item)&=~6;
         }else if(!mask && (ge.masked&(1u<<i))){
@@ -143,28 +173,49 @@ static void geStageControls(BOOL mask){
         }
     }
 }
-static void gePresent(Dev*d){
-    if(!ge.ready){ge.ready=TRUE;ge.enabled=geLoad(d->real);}
-    if(!ge.enabled)return;
-    int screen=FIELD(0x61e9dc), phase=FIELD(0x61e9c4), bank=FIELD(0x68ce70);
-    int slot=FIELD(0x68ce68), track=FIELD(0x61e9bc);
-    if(screen!=0x57)ge.masked=0;
-    if(screen==0x42)ge.chosen=ge.entering=FALSE;
+// The two tabs occupy the title row of the card drawn at (420,85).
+// Use the same coordinates for a physical mouse and the Xbox menu pointer.
+static int geTab(float x,float y){
+    if(y<99 || y>135)return 0;
+    return x>=439 && x<=594?4:x>=605 && x<=761?5:0;
+}
+// Read the current sample index on demand. RCX reloads the bank when
+// returning to the front end, and owns the audio device and effects volume.
+static void geClick(void){
+    if(!ge.playSample || !FIELD(0x6824e4))return;
+    DWORD sample=FIELD(0x6b9948);
+    if(sample<512)ge.playSample(sample,0);
+}
+static void geChoose(BOOL key,BOOL mouse,BOOL over,float x,float y){
+    int bank=FIELD(0x68ce70),slot=FIELD(0x68ce68);
+    BOOL click=mouse && !ge.down;
+    int tab=click && ge.chosen && ge.second?geTab(x,y):0;
+    if(ge.entering || (!ge.down && key) || (click && over) || tab){
+        int next=4;
+        if(tab)next=tab;
+        else if(!ge.entering && key && ge.chosen==4 && ge.second)next=5;
+        if(!ge.entering)geClick(); // Rally already played the click on entry.
+        ge.entering=FALSE;
+        ge.chosen=next;
+        geSelect(2,next);
+        trace("Georgian Rally: selected stage %d at %.0f %.0f",next-3,x,y);
+    }else if(ge.chosen && (bank!=2 || (click && geCountryHit(x,y)))){
+        ge.chosen=0;
+        geSelect(bank,0);
+    }else if(ge.chosen && slot!=ge.chosen){
+        // The native Stage 1 widget can temporarily select Scotland's slot 0.
+        geSelect(2,ge.chosen);
+    }
+    ge.down=key||mouse;
+}
+// Input belongs to one frame. A missed mouse texture or a failed
+// in-scene draw can fall back to Present without advancing a held click.
+static void gePrepare(Dev*d,int screen){
     BOOL rally=screen==0x58 && FIELD(0x4b2c90)==1;
     BOOL stages=screen==0x57 && FIELD(0x4b2c74)==1;
-    if(ge.lastScreen!=screen || (screen!=0x57 && screen!=0x58 && ge.lastTrack!=track)){
-        trace("Menu %x phase %d / %d:%d track %d / mode %x fed %d",screen,phase,bank,slot,track,FIELD(0x68ce4c),FIELD(0x61e9d8));
-        ge.lastScreen=screen;ge.lastTrack=track;
-    }
-    DWORD panels=ge.panels;
-    ge.panels=0;
-    if(geIntro()){
-        if(phase==2 && (panels&3)!=3)geDraw(d,FALSE,0,0,TRUE);
-        return;
-    }
-    if((!rally && !stages) || phase!=2 || d->world>65)return;
+    if((!rally && !stages) || FIELD(0x61e9c4)!=2 || d->world>65)return;
     float width=*(float*)0x4b1100,height=*(float*)0x4b1104;
-    if(width<1||height<1)return;
+    if(!(width>=1 && height>=1))return;
     float x=800.f*FIELD(0x61b930)/width,y=600.f*FIELD(0x61b934)/height;
     BOOL over=x>=110 && x<=254 && y>=100 && y<=136;
     BOOL mouse=(GetAsyncKeyState(VK_LBUTTON)&0x8000)!=0;
@@ -172,36 +223,56 @@ static void gePresent(Dev*d){
 #ifdef RCX_CONTROLS
     mouse=mouse || gamePad.click;
 #endif
-    BOOL down=key||mouse;
-    BOOL pick=!ge.down && (key || (mouse&&over));
     if(rally){
-        ge.chosen=FALSE;
-        // A one-stage rally must finish after one timed run. Ask the normal
-        // menu dispatcher to enter the Single Stage form and scoring mode.
+        BOOL pick=!ge.down && (key || (mouse&&over));
+        ge.chosen=0;
+        // Both courses are independent timed runs. Use the Single Stage
+        // dispatcher and leave the original championship calendar alone.
         if(pick && FIELD(0x68ce4c)==0x3d && FIELD(0x61e9d8)==41){
+            geClick();
             ge.entering=TRUE;
             FIELD(0x68ce4c)=0x3b;
             FIELD(0x4b33c0)=0x57;
             FIELD(0x61e9c4)=1;
-            trace("Georgian Rally: opening the one-stage event");
+            trace("Georgian Rally: opening Single Stage");
         }
-        ge.down=down;
-        geDraw(d,over,x,y,FALSE);
-        return;
+        ge.down=key||mouse;
+    }else{
+        geChoose(key,mouse,over,x,y);
+        geStageControls(ge.chosen!=0);
     }
-    if(ge.entering || pick){
-        ge.entering=FALSE;
-        ge.chosen=TRUE;
-        geSelect(2,4);
-        trace("Georgia selected at %.0f %.0f",x,y);
-    }else if(ge.chosen && (bank!=2 || (mouse && !ge.down && geCountryHit(x,y)))){
-        ge.chosen=FALSE;
-        geSelect(bank,0);
-    }else if(ge.chosen && slot!=4){
-        geSelect(2,4);
+    ge.highlight=ge.chosen||over;
+    ge.x=x;ge.y=y;
+    ge.prepared=TRUE;
+}
+
+// SetTexture is about to bind the game's own pointer. Draw into the
+// existing scene, restoring the state before RCX submits the pointer.
+static void geBeforePointer(Dev*d,int screen){
+    gePrepare(d,screen);
+    if(ge.prepared)
+        ge.painted=geLayer(d,ge.highlight,ge.x,ge.y,FALSE,TRUE);
+}
+static void gePresent(Dev*d){
+    if(!ge.ready){ge.ready=TRUE;ge.enabled=geLoad(d->real);}
+    if(!ge.enabled)return;
+    int screen=FIELD(0x61e9dc), phase=FIELD(0x61e9c4), bank=FIELD(0x68ce70);
+    int slot=FIELD(0x68ce68), track=FIELD(0x61e9bc);
+    if(screen!=0x57)ge.masked=0;
+    if(screen==0x42)ge.chosen=ge.entering=FALSE;
+    if(ge.lastScreen!=screen || (screen!=0x57 && screen!=0x58 && ge.lastTrack!=track)){
+        trace("Menu %x phase %d / %d:%d track %d / mode %x fed %d",screen,phase,bank,slot,track,FIELD(0x68ce4c),FIELD(0x61e9d8));
+        ge.lastScreen=screen;ge.lastTrack=track;
     }
-    ge.down=down;
-    geStageControls(ge.chosen);
-    geDraw(d,ge.chosen||over,x,y,FALSE);
+    DWORD panels=ge.panels;
+    ge.panels=0;
+    if(geIntro()){
+        DWORD pair=geCourse()==1?0x18u:3u;
+        if(phase==2 && (panels&pair)!=pair)geDraw(d,FALSE,0,0,TRUE);
+    }else{
+        if(!ge.prepared)gePrepare(d,screen);
+        if(ge.prepared && !ge.painted)geDraw(d,ge.highlight,ge.x,ge.y,FALSE);
+    }
+    ge.prepared=ge.painted=FALSE;
 }
 #undef FIELD

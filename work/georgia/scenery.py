@@ -1,4 +1,4 @@
-"""Deterministic Sabaduri Forest planting for the RCX woodland and grass passes.
+"""Deterministic Georgian Rally planting for the RCX woodland and grass passes.
 
 The stage mesh supplies XYZ in metres, with Y increasing downhill. Sampling
 the actual terrain faces keeps the roots on the rendered ground. Crossed
@@ -9,6 +9,7 @@ from itertools import pairwise
 from math import atan2, floor, hypot, sin, tau
 from random import Random
 from struct import Struct, pack
+from . import lake
 
 
 PLANT = Struct('<6fII')  # renderer/woodland.h, Plant
@@ -96,13 +97,13 @@ def _plant(rng, x, z, distance, dx, dz, tree):
     return kind, width, height, yaw, _colour(rgb, light), pad
 
 
-def build(points, triangles):
-    """Build slot 25 scenery. Return paths relative to Data and their bytes."""
+def build(points, triangles, stage=25, sites=None):
+    """Build course scenery. Return paths relative to Data and their bytes."""
     if len(points) < 2:
-        raise ValueError('Missing Sabaduri road centreline')
+        raise ValueError('Missing Georgian road centreline')
     distance, touches = _corridor(points)
     gates = (points[20], points[-21]) if len(points) > 41 else ()
-    rng = Random(0x53414241)
+    rng = Random(0x53414241 if stage==25 else 0x4c414b45)
     rand = rng.random
     occupied = defaultdict(list)
     woods, roots, slopes = bytearray(), bytearray(), bytearray()
@@ -129,6 +130,13 @@ def build(points, triangles):
             if s+t > 1:
                 s, t = 1-s, 1-t
             x, y, z = x0+u*s+p*t, y0+v*s+q*t, z0+w*s+r*t
+            if stage==26 and 320<x<755 and z>464:
+                if z>530 and lake.distance(x,z)<3:
+                    continue
+                if index<trees and lake.overlook(x,z):
+                    continue
+            if sites and sites.reserved(x,z,index<trees):
+                continue
             d = distance(x, z)
             if index >= trees + props:
                 if d < 3.99 or d > 15:
@@ -143,8 +151,10 @@ def build(points, triangles):
                     continue
                 shade = .5+.5*sin(.16*x-.13*z)
                 colour = _colour((73+22*shade, 87+4*shade, 40), rng.uniform(.71, 1.12))
+                if stage==26:
+                    x=-x
                 roots.extend(ROOT.pack(x, y, z, colour))
-                slopes.extend(FOOT.pack(round(127*dx), round(127*dz), radius, 0))
+                slopes.extend(FOOT.pack(round((-127 if stage==26 else 127)*dx), round(127*dz), radius, 0))
                 continue
 
             tree = index < trees
@@ -164,11 +174,13 @@ def build(points, triangles):
                    for ox, oz, clearance in occupied.get((ii, jj), ())):
                 continue
             occupied[i, j].append((x, z, pad))
+            if stage==26:
+                x,yaw=-x,tau*.5-yaw
             woods.extend(PLANT.pack(x, y, z, width, height, yaw, colour, kind))
 
     nw, nr = len(woods)//PLANT.size, len(roots)//ROOT.size
     if not (0 < nw <= 150000 and 0 < nr <= 600000):
         raise ValueError(f'Invalid RCX scenery counts: {nw} woodland, {nr} grass')
-    return {'RCX-Grass/25.woods': pack('<I', nw)+woods,
-            'RCX-Grass/25.bin': pack('<I', nr)+roots,
-            'RCX-Grass/25.slope': bytes(slopes)}
+    return {f'RCX-Grass/{stage}.woods': pack('<I', nw)+woods,
+            f'RCX-Grass/{stage}.bin': pack('<I', nr)+roots,
+            f'RCX-Grass/{stage}.slope': bytes(slopes)}

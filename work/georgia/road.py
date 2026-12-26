@@ -1,4 +1,4 @@
-"""Sabaduri Forest Sh30. Track and surrounding terrain in RCX metres, -Y up."""
+"""Georgian Rally. Track and surrounding terrain in RCX metres, -Y up."""
 from bisect import bisect_right
 from collections import defaultdict
 from json import loads
@@ -7,16 +7,17 @@ from pathlib import Path
 from random import Random
 
 
-def centreline():
+def centreline(course="sabaduri"):
     """Local WGS84 tangent plane and cubic Hermite interpolation in chainage."""
-    geo = loads(Path(__file__).with_name('sabaduri.geojson').read_text(encoding='utf-8'))
+    geo = loads(Path(__file__).with_name(course+'.geojson').read_text(encoding='utf-8'))
     meta = geo['properties']
     llh = geo['geometry']['coordinates']
     stations = meta['chainage_m']
-    phi = radians(41.91)
+    lon0,lat0,alt = meta.get('origin',(44.914,41.91,1360))
+    phi = radians(lat0)
     q = 1 - 0.00669438*sin(phi)**2
     sx, sz = radians(6378137*cos(phi)/q**.5), radians(6335439.33/q**1.5)
-    keys = [((lon-44.914)*sx, 1360-height, (41.91-lat)*sz) for lon,lat,height in llh]
+    keys = [((lon-lon0)*sx, alt-height, (lat0-lat)*sz) for lon,lat,height in llh]
     tangents = []
     for i,pt in enumerate(keys):
         a,b = max(0,i-1),min(len(keys)-1,i+1)
@@ -98,7 +99,7 @@ def delaunay(vertices):
             yield a,b,c
 
 
-def landscape(pts):
+def landscape(pts,course="sabaduri",sites=None):
     """Build a conforming mesh around the two shoulder edges, including hairpins."""
     rng = Random(10730)
     normals = [normal(pts,i) for i in range(len(pts))]
@@ -115,13 +116,14 @@ def landscape(pts):
     for i in (len(pts),len(pts)+1,len(pts)+2,count-3,count-2,count-1):
         x,y,z = edge_loop[i]
         edge_loop[i]=(x,y-.065,z)
+    altitude=loads(Path(__file__).with_name(course+'.geojson').read_text(encoding='utf-8'))['properties'].get('origin',(44.914,41.91,1360))[2]
     dem = [list(map(int,line.split(','))) for line in
-           Path(__file__).with_name('terrain.csv').read_text().splitlines()]
+           Path(__file__).with_name('terrain.csv' if course=='sabaduri' else course+'.csv').read_text().splitlines()]
     def elevation(x,z):
         u,v = x/40+65,z/40+65
         i,j = int(u),int(v)
         f,g = u-i,v-j
-        return 1360-((1-g)*((1-f)*dem[j][i]+f*dem[j][i+1])+
+        return altitude-((1-g)*((1-f)*dem[j][i]+f*dem[j][i+1])+
                      g*((1-f)*dem[j+1][i]+f*dem[j+1][i+1]))
     field = list(edge_loop)
     nearby = defaultdict(list)
@@ -176,6 +178,11 @@ def landscape(pts):
             x,z = ix*40+rng.uniform(-2,2),iz*40+rng.uniform(-2,2)
             if nearest(x,z)[0]>132:
                 field.append((x,elevation(x,z),z))
+    if course=='turtle':
+        from . import lake
+        field=lake.fit(field,count)
+        if sites:
+            field=sites.grade(field,count,nearest)
     # Check every boundary segment, then discard the component inside the road.
     # Delaunay edges are undirected here. Two neighbours share an exact edge.
     boundary = {tuple(sorted((i,(i+1)%count))) for i in range(count)}

@@ -158,35 +158,48 @@ static BOOL beginGrass(IDirect3DDevice8 *r,DWORD *token,IDirect3DVertexBuffer8 *
 // Use this only in a race on the supported build when the active course
 // agrees with both selection fields. The normal texture lookup remains
 // available in replays and for other menu states.
-static DWORD racingCourse(void){
+enum { SABADURI=1u<<24, TURTLE_LAKE=1u<<25, GEORGIA_MASK=SABADURI|TURTLE_LAKE };
+static DWORD courseMask(UINT country,UINT slot,UINT track){
     static const UINT base[]={4,20,12,8,0,16};
-    if(*(volatile int*)0x61e9dc!=4)return 0;
-    UINT country=*(volatile UINT*)0x68ce70,slot=*(volatile UINT*)0x68ce68;
-    if(country>=6 || *(volatile UINT*)0x61e9bc!=country*6+slot)return 0;
+    if(country>=6 || slot>=6 || track!=country*6+slot)return 0;
 #ifdef RCX_GEORGIA
-    if(country==2 && slot==4 && !memcmp((void*)0x4b7c2c,"sabaduri1",10))return 1u<<24;
+    if(country==2 && slot>=4)return slot==4?SABADURI:TURTLE_LAKE;
 #endif
     return slot<4?1u<<(base[country]+slot):0;
+}
+static DWORD racingCourse(void){
+    if(*(volatile int*)0x61e9dc!=4)return 0;
+    UINT country=*(volatile UINT*)0x68ce70,slot=*(volatile UINT*)0x68ce68;
+    DWORD mask=courseMask(country,slot,*(volatile UINT*)0x61e9bc);
+    if(mask==SABADURI && memcmp((void*)0x4b7c2c,"sabaduri1",10))return 0;
+    if(mask==TURTLE_LAKE && memcmp((void*)0x4b7c20,"turtlelk2",10))return 0;
+    return mask;
+}
+// Georgian roads use one UV set. A texture shared by both courses cannot
+// disambiguate scenery in a replay, so wait for a unique tile in that case.
+static BOOL terrainBatch(Verge *v,DWORD fvf,DWORD world){
+    // One UV set is also common on vehicles. Only draw over a recognised
+    // road/ground tile there, never over the vehicle's world transform.
+    DWORD route=v->bound&GEORGIA_MASK;
+    if(fvf!=0x242 && !(route && fvf==0x142))return FALSE;
+    BOOL terrain=v->racing && world>=4 && fvf==0x242;
+    if(terrain)v->choices=v->racing;
+    else if(route)v->choices=v->racing?v->racing&route:route;
+    else v->choices&=v->bound;
+    return v->choices && !(v->choices&(v->choices-1)) &&
+        ((v->choices&GEORGIA_MASK) || terrain || world>=8);
 }
 static void drawVerge(Dev *d){
     Verge *v=d->verge;
     if(v->frame!=d->frame){
-        v->painted=FALSE;v->frame=d->frame;v->choices=0x1ffffff;
+        v->painted=FALSE;v->frame=d->frame;v->choices=(1u<<26)-1;
         v->racing=v->gameLayout?racingCourse():0;
     }
     if(v->painted || (!v->bound && !v->racing))return;
     IDirect3DDevice8 *r=d->real;
     DWORD fvf;
     if(FAILED(CALL(r,GetVertexShader,&fvf)))return;
-    // The new road batches have only one UV set. The optional profile can
-    // also identify this course when the game downsamples the terrain.
-    BOOL terrain=v->racing && fvf==0x242 && d->world>=4;
-    BOOL sabaduri=v->bound==(1u<<24) || (terrain && v->racing==(1u<<24));
-    if(fvf!=0x242 && !(sabaduri && fvf==0x142))return;
-    if(terrain)v->choices=v->racing;
-    else if(sabaduri)v->choices=1u<<24;
-    else v->choices &= v->bound;
-    if(!v->choices || (v->choices&(v->choices-1)) || (!sabaduri && !terrain && d->world<8))return;
+    if(!terrainBatch(v,fvf,d->world))return;
     D3DMATRIX m,w,p;
     if(FAILED(CALL(r,GetTransform,D3DTS_VIEW,&m)) || FAILED(CALL(r,GetTransform,D3DTS_WORLD,&w)) ||
        FAILED(CALL(r,GetTransform,D3DTS_PROJECTION,&p)) || fabsf(p._34)<.5f)return;
@@ -215,9 +228,11 @@ static void drawVerge(Dev *d){
     float cy=-(m._41*m._21+m._42*m._22+m._43*m._23);
     float cz=-(m._41*m._31+m._42*m._32+m._43*m._33);
     if(!(fabsf(cx)<10000 && fabsf(cy)<10000 && fabsf(cz)<10000))return;
-    if(sabaduri && v->reports<2)
-        trace("Sabaduri: fvf %lx mask %lx camera %.1f %.1f %.1f",fvf,v->bound,cx,cy,cz);
-    BOOL report=(sabaduri && v->reports<2) || (debug && (v->reports<3 || (d->frame<100000 && d->frame%500==0)));
+    BOOL georgia=(v->course&GEORGIA_MASK)!=0;
+    if(georgia && v->reports<2)
+        trace("%s: fvf %lx mask %lx camera %.1f %.1f %.1f",
+              v->course==TURTLE_LAKE?"Turtle Lake":"Sabaduri",fvf,v->bound,cx,cy,cz);
+    BOOL report=(georgia && v->reports<2) || (debug && (v->reports<3 || (d->frame<100000 && d->frame%500==0)));
     if(v->woods.count)drawWoods(&v->woods,r,&m,&p,cx,cy,cz,report);
     if(!v->roots||!v->next){v->reports++;return;}
     int bx=(int)floorf(cx/8),bz=(int)floorf(cz/8),count=0;

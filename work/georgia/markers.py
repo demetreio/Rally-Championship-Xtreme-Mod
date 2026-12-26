@@ -1,7 +1,8 @@
-"""Sabaduri gate boards, Georgian flags, bend markers and delineator posts."""
+"""Georgian gate boards, Georgian flags, bend markers and delineator posts."""
 from math import atan2, cos, sin
 from .menu import _flag, _texture, _text, _RED, _WHITE, _INK, _AMBER
 from .road import normal
+from . import mesh, race
 
 
 SIZE = 512
@@ -14,9 +15,11 @@ POST = (400, 184, 432, 456)
 MAST = (458, 184, 490, 456)
 GATE = (16, 336, 156, 496)
 EDGE = (178, 336, 220, 482)
+LAKE = (234, 335, 382, 389)
+RAIL = (234, 402, 382, 432)
 
 
-def _atlas():
+def _atlas(turtle=False):
     pixels = [_INK]*(SIZE*SIZE)
 
     def fill(x, y, w, h, colour):
@@ -63,12 +66,25 @@ def _atlas():
     for y in (344, 361, 459, 476):
         fill(16, y, 140, 9, _WHITE)
     fill(178, 336, 42, 146, (79, 84, 89, 255))
+    if turtle:
+        fill(234,335,148,54,_WHITE)
+        fill(237,338,142,48,(22,77,101,255))
+        _text(pixels,SIZE,243,346,'TURTLE LAKE',_WHITE,2)
+        _text(pixels,SIZE,269,368,'KUS TBA',_WHITE,2)
+        for j in range(30):
+            k=round(162+36*cos(j*.45)+24*sin(j*.64))
+            fill(234,402+j,148,1,(k-9,k-2,k,255))
+        for u in (242,367):
+            fill(u,415,5,6,(83,88,91,255))
+        # Flat white island for the lake's diffuse vertex colours.
+        fill(237,445,143,58,(255,255,255,255))
     return _texture(SIZE, SIZE, pixels)
 
 
-def build(points):
-    """Emit opaque, non-colliding material 6 in the RCX stage frame."""
+def build(points, turtle=False):
+    """Emit visible markers, then the hidden steel rail walls, in RCX space."""
     faces = []
+    walls = []
 
     def frame(i):
         x, y, z = points[i]
@@ -100,7 +116,7 @@ def build(points):
             tile = rect if j%2 == 0 else side
             # The rim traverses each broad face from screen right to left.
             # Reverse U on both lettered faces, preserving their winding.
-            panel(top[j], top[k], foot[j], foot[k], tile, reverse=tile in (START, FINISH))
+            panel(top[j], top[k], foot[j], foot[k], tile, reverse=tile in (START, FINISH, LAKE))
         panel(top[3], top[2], top[0], top[1], side)
         if low > 0:
             panel(foot[0], foot[1], foot[3], foot[2], side)
@@ -139,6 +155,38 @@ def build(points):
         return atan2(a*d-b*c, a*c+b*d)
 
     marked = set()
+    if turtle:
+        # Keep the approach clear of the native timing boards.
+        marked.update(i+d for i in race.gates(points,turtle=True) for d in range(-2,3))
+        for i in (78,376,finish-38):
+            at=frame(i)
+            marked.update((i-1,i,i+1))
+            for x in (-4.0,-5.3):
+                box(at,x,.075,.075,-1.,1.62,MAST,MAST)
+            box(at,-4.65,2.4,.09,1.53,2.40,LAKE)
+        # Short runs of steel beam at the exposed switchbacks. The cross
+        # sections follow each knot so there are no gaps on the outside.
+        for start,end,side in ((211,242,1),(319,349,-1),(428,462,1),(473,498,-1)):
+            x=4.57*side
+            frames=[frame(j) for j in range(start,end+1)]
+            for j,at in enumerate(frames,start):
+                box(at,x,.12,.12,-.38,.69,EDGE,EDGE)
+                if j<end:
+                    nxt=frames[j+1-start]
+                    panel(at(x,.75),nxt(x,.75),at(x,.43),nxt(x,.43),RAIL,both=True)
+                marked.add(j)
+            # One closed perimeter per run, so individual posts cannot snag a car.
+            # Walk the lower offset forward and the higher one back for positive
+            # XZ winding. Both triangles end at C to stay in the same mesh leaf.
+            ring=[]
+            for offset,run in ((x-.06,frames),(x+.06,reversed(frames))):
+                for at in run:
+                    foot=(*at(offset,-.35),0,0.,0.)
+                    top=(*at(offset,.75),0,0.,0.)
+                    ring.append((foot,top))
+            for i,(b,c) in enumerate(ring):
+                a,d=ring[i-1]
+                walls.extend(((mesh.TRUNK,a,b,c),(mesh.TRUNK,d,a,c)))
     for i in range(34, finish-14):
         angle = bend(i)
         if abs(angle) < .73 or any(abs(bend(j)) > abs(angle) for j in range(i-6, i+7)):
@@ -159,4 +207,5 @@ def build(points):
         if i not in marked:
             for side in (-1, 1):
                 box(frame(i), 4.23*side, .135, .12, -.19, .98, POST, MAST)
-    return faces, _atlas()
+    faces.extend(walls)
+    return faces, _atlas(turtle)

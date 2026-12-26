@@ -1,4 +1,4 @@
-"""Build the Sabaduri race data from the same world-space points as the road.
+"""Build the Georgian race data from the same world-space points as the road.
 
 The XZ plane is horizontal. Up is -Y. The donor supplies record names, camera
 options and references to its own assets. All positions are generated locally.
@@ -104,14 +104,30 @@ def _cameras(data, points, start, finish):
     return b''.join(cameras)
 
 
-def config(original: bytes, points: list[tuple[float, float, float]]) -> bytes:
-    """Replace Scottish 2's complete race layout, retaining its nine timing gates."""
+def gates(points, turtle=False):
+    """The native timing boards and the roadside post exclusions use the same knots."""
     ds = _distances(points)
     first, finish = START+1, len(points)-1-RUNOUT
     gates = [first] + [bisect_left(ds, ds[first] + (ds[finish]-ds[first])*i/(GATES-1))
                        for i in range(1, GATES-1)] + [finish]
+    if turtle:
+        # Keep each split near its scheduled distance but off the apex.
+        for n,i in enumerate(gates[1:-1],1):
+            for j in range(i,min(i+11,gates[n+1])):
+                a,b=_forward(points,j-6)
+                c,d=_forward(points,j+6)
+                if a*c+b*d>math.cos(math.radians(10)):
+                    gates[n]=j
+                    break
     if len(set(gates)) != GATES:
         raise ValueError('Not enough road for timing gates')
+    return gates
+
+
+def config(original: bytes, points: list[tuple[float, float, float]], turtle=False) -> bytes:
+    """Replace Scottish 2's complete race layout, retaining its nine timing gates."""
+    checkpoints=gates(points,turtle)
+    first,finish=checkpoints[0],checkpoints[-1]
     if original[:12] != pack('<4sII', b'TCFG', 4, 5):
         raise ValueError('Unexpected TCFG header')
     buf = bytearray(original[:12])
@@ -135,13 +151,13 @@ def config(original: bytes, points: list[tuple[float, float, float]]) -> bytes:
             checks = _records(data, 284)
             if len(checks) != GATES:
                 raise ValueError('Unexpected number of gates')
-            for check, i in zip(checks, gates):
+            for check, i in zip(checks, checkpoints):
                 pack_into('<6f', check, 260, *_offset(points, i, 10), *_offset(points, i, -10))
             data = b''.join(checks)
         elif tag == b'INSU':
             # Only mesh 33, the native timing board, belongs on the new course.
             signs = [r for r in _records(data, 588) if _name(r[260:520]) == b'33']
-            places = [(i, s) for i in gates[1:-1] for s in (-SIGN_OFFSET, SIGN_OFFSET)]
+            places = [(i, s) for i in checkpoints[1:-1] for s in (-SIGN_OFFSET, SIGN_OFFSET)]
             if len(signs) != len(places):
                 raise ValueError('Expected the Scottish 2 timing boards')
             for sign, (i, offset) in zip(signs, places):
@@ -163,7 +179,7 @@ def config(original: bytes, points: list[tuple[float, float, float]]) -> bytes:
     return bytes(buf)
 
 
-def pacenotes(points: list[tuple[float, float, float]]) -> bytes:
+def pacenotes(points: list[tuple[float, float, float]], turtle=False) -> bytes:
     """Generate native .pn bend calls, giving faster bends more advance notice."""
     ds = _distances(points)
     finish = len(points)-1-RUNOUT
@@ -186,14 +202,20 @@ def pacenotes(points: list[tuple[float, float, float]]) -> bytes:
             continue
         selected.append((i, angle, left))
     calls = []
+    earliest = ds[START+1]+3
     for i, angle, left in sorted(selected):
-        grade = bisect_left([17, 24, 33, 45, 59], angle)
+        grade = bisect_left([17, 24, 33, 45, 90 if turtle else 59], angle)
         code = (20, 19, 18, 17, 16, 14)[grade] if left else (21, 22, 23, 24, 25, 27)[grade]
         trigger = max(ds[START]+1, ds[i] - (130-5*grade))
+        if turtle:
+            # Wait for the start line and the previous apex. Give the
+            # switchbacks extra braking distance after the long straights.
+            trigger = max(earliest, ds[i] - (140 if grade==5 else 130-5*grade))
         if calls:
             trigger = max(trigger, calls[-1][0]+47)
         if trigger < ds[i]-20:
             calls.append((trigger, code))
+            earliest = ds[i]
     # Route samples are spaced nearly uniformly. Normalize over the full spline,
     # including both tails. Header stores count and allocated count.
     records = [pack('<fBBHII', distance/ds[-1], 0, 0xcd, code, 0, 0xcdcdcdcd)

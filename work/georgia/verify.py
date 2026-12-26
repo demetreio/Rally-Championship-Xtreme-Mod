@@ -1,7 +1,7 @@
-"""Read back the installed Sabaduri stage, independently of its generators."""
+"""Read back the installed Georgian stages, independently of its generators."""
 from collections import Counter, defaultdict
 from itertools import pairwise
-from math import dist, floor, hypot, isfinite
+from math import atan2, degrees, dist, floor, hypot, isfinite
 from pathlib import Path
 from struct import Struct, unpack_from, iter_unpack
 import sys
@@ -18,6 +18,9 @@ NODE = Struct('<13I6f16f4i')
 GROUP = Struct('<4IB10I')
 VERTEX = Struct('<3fI4f')
 SURFACES = {2: 'tex03420.tex', 3: 'tex03713.tex', 7: 'tex03701.tex'}
+BUILDING_ATLAS = 'tex00953.tex'
+# Knot ranges and board heights. Each gap must remain open to traffic.
+FENCE_RUNS = ((54,63,2.25), (65,76,2.25), (373,383,1.55), (394,405,1.55), (451,471,1.85))
 
 
 def _check(ok, message):
@@ -42,10 +45,37 @@ def _array(raw, pos, fmt):
     return list(row.iter_unpack(raw[pos+4:end])), end
 
 
-def _trunks(vertices, ids, roots):
-    """Match hidden, outward-facing solids one-to-one against the planted trees."""
-    _check(len(ids)%12==0, 'Truncated trunk mesh')
-    for offset in range(0,len(ids),12):
+def _solids(vertices, ids, roots, walls, rails=None, fences=None):
+    """Keep the one-to-one tree check even in leaves shared with building walls."""
+    offset = trees = 0
+    while offset < len(ids):
+        _check(offset+6 <= len(ids), 'Truncated hidden collision mesh')
+        a,b,c,d,e,f = ids[offset:offset+6]
+        if walls is not None and (a,c)==(e,f):
+            # ABC, DAC share the diagonal AC. Y decreases towards the roof.
+            a,b,c,d = (vertices[i][:3] for i in (a,b,c,d))
+            # Keep both top corners of graded walls to check seams across leaves.
+            def spans(height):
+                return abs(a[1]-d[1]-height)<.001 and abs(b[1]-c[1]-height)<.001
+            barrier = None
+            if spans(1.10):
+                barrier = rails
+            elif any(spans(1.85+h+.08) for _,_,h in FENCE_RUNS):
+                barrier = fences
+            if barrier is not None:
+                _check(a[::2]==d[::2] and b[::2]==c[::2] and a[::2]!=b[::2],
+                       'Invalid barrier wall pair')
+                _check(a not in barrier, 'Duplicate or branching barrier')
+                barrier[a] = b,c,d
+                offset += 6
+                continue
+            _check(a[1]==b[1] and c[1]<b[1] and d[1]<a[1] and
+                   a[::2]==d[::2] and b[::2]==c[::2] and a!=b, 'Invalid building wall pair')
+            _check(a not in walls, 'Duplicate or branching building wall')
+            walls[a] = b
+            offset += 6
+            continue
+        _check(offset+12 <= len(ids), 'Truncated trunk mesh')
         corners = ids[offset:offset+12:3]
         tip = ids[offset+2]
         x, y, z = vertices[tip][:3]
@@ -62,9 +92,149 @@ def _trunks(vertices, ids, roots):
             _check(abs(v-ground-.6)<.001 and abs(abs(u-x)-radius)<.001 and
                    abs(abs(w-z)-radius)<.001, 'Trunk width or depth mismatch')
             _check((u-x)*(b-z) > (a-x)*(w-z), 'Reversed trunk wall')
+        offset += 12
+        trees += 1
+    return trees
 
 
-def _grid(mesh, roots):
+def _cross(a,b,c):
+    return (b[0]-a[0])*(c[1]-a[1]) - (b[1]-a[1])*(c[0]-a[0])
+
+
+def _distance(a,b,p):
+    """Horizontal distance from a point to a finite segment."""
+    dx,dz = b[0]-a[0], b[1]-a[1]
+    px,pz = p[0]-a[0], p[1]-a[1]
+    length2 = dx*dx+dz*dz
+    _check(length2>0, 'Zero-length footprint or road segment')
+    t = min(1.,max(0.,(px*dx+pz*dz)/length2))
+    return hypot(px-t*dx,pz-t*dz)
+
+
+def _footprints(walls, line):
+    """Join collision quads across quadtree leaves and check the whole perimeter."""
+    _check(walls and set(walls)==set(walls.values()), 'Missing or open building footprint')
+    plots = []
+    remaining = set(walls)
+    while remaining:
+        start = a = next(iter(remaining))
+        ring = []
+        while a in remaining:
+            remaining.remove(a)
+            ring.append(a[::2])
+            a = walls[a]
+        _check(a==start and len(ring) in (4,12), 'Unexpected building footprint')
+        plots.append((sum(x for x,z in ring)/len(ring),sum(z for x,z in ring)/len(ring),len(ring)))
+        # Every other corner must be on the inside of a rectangle or tower
+        # edge. This checks outward winding and rejects self-intersections.
+        for i,b in enumerate(ring):
+            a = ring[i-1]
+            _check(all(_cross(a,b,c)>0 for c in ring if c not in (a,b)),
+                   'Reversed or intersecting building wall')
+
+    clearance = 5.3
+    for bottom, end in walls.items():
+        a,b = bottom[::2],end[::2]
+        x0,x1 = min(a[0],b[0])-clearance, max(a[0],b[0])+clearance
+        z0,z1 = min(a[1],b[1])-clearance, max(a[1],b[1])+clearance
+        for c,d in pairwise(line):
+            if max(c[0],d[0])<x0 or min(c[0],d[0])>x1 or max(c[1],d[1])<z0 or min(c[1],d[1])>z1:
+                continue
+            # Endpoint projections alone would miss a road crossing a long wall.
+            crosses = (_cross(a,b,c)*_cross(a,b,d)<0 and _cross(c,d,a)*_cross(c,d,b)<0)
+            _check(not crosses and min(_distance(a,b,c),_distance(a,b,d),
+                       _distance(c,d,a),_distance(c,d,b)) >= clearance,
+                   f'Building wall {a} to {b} lies within {clearance} m of the driving line')
+    return plots
+
+
+def _landmarks(plots,line):
+    # Independent reference sites in the driving frame. Project along the
+    # camera's right vector at the corresponding stations in the archive.
+    _check(len(line)==682, 'Missing Turtle Lake route stations')
+    _check(len(plots)==16 and sum(n==12 for _,_,n in plots)==1,
+           'Missing Turtle Lake building or round tower')
+    for i,x,z,side,n in ((59,556,-343,1,4),(132,333,-152,-1,4),
+                         (385,272,184,1,4),(392,247,195,1,4),
+                         (480,188,383,1,12),(652,-500,520,1,4)):
+        near=[(a,b) for a,b,walls in plots if walls==n and hypot(x-a,z-b)<2]
+        _check(len(near)==1, f'Missing landmark at knot {i}')
+        a,b=near[0]
+        u,v=line[i]
+        dx=line[i+1][0]-line[i-1][0]
+        dz=line[i+1][1]-line[i-1][1]
+        _check(side*((a-u)*dz-(b-v)*dx)>5.3*hypot(dx,dz),
+               f'Landmark on the wrong side of the road at knot {i}')
+
+
+def _offset(line, i, offset):
+    x,z = line[i]
+    dx = line[i+1][0]-line[i-1][0]
+    dz = line[i+1][1]-line[i-1][1]
+    length = hypot(dx,dz)
+    _check(length>0, f'Missing road tangent at knot {i}')
+    scale = offset/length
+    return x-dz*scale,z+dx*scale
+
+
+def _barrier(edges, remaining, line, road, stations, depth, height, name):
+    """Walk both sides and end caps, using the archived spline and physical asphalt."""
+    first = a = min(remaining, key=lambda p: dist(p[::2],stations[0][1]))
+    area = 0.
+    for i,expected in stations:
+        _check(a in remaining and dist(a[::2],expected)<.001,
+               f'Open, reversed or misplaced {name} at knot {i}')
+        remaining.remove(a)
+        b,c,d = edges[a]
+        _check(b in edges and c==edges[b][2], f'{name} seam at knot {i}')
+        x,z = line[i]
+        _height(road, (x,a[1]-depth,z), .001)
+        _height(road, (x,d[1]+height,z), .001)
+        area += a[0]*b[2]-b[0]*a[2]
+        a = b
+    _check(a==first and area>0, f'Open or inward {name} starting at knot {stations[0][0]}')
+
+
+def _guardrails(rails, line, road):
+    runs = ((211,242,1), (319,349,-1), (428,462,1), (473,498,-1))
+    _check(len(rails)==sum(2*(end-start+1) for start,end,_ in runs),
+           'Missing or extra Turtle Lake guardrail walls')
+    remaining = set(rails)
+    for start,end,side in runs:
+        # Positive signed XZ winding puts the lower signed offset on the
+        # outgoing side, with the opposite edge returning to the start.
+        stations = [(i,_offset(line,i,side*4.57-.06)) for i in range(start,end+1)]
+        stations += [(i,_offset(line,i,side*4.57+.06)) for i in range(end,start-1,-1)]
+        _barrier(rails, remaining, line, road, stations, .35, .75, 'guardrail')
+
+
+def _fences(fences, line, road):
+    _check(len(fences)==sum(2*(end-start+1) for start,end,_ in FENCE_RUNS),
+           'Missing or extra Turtle Lake fence walls')
+    remaining = set(fences)
+    for start,end,height in FENCE_RUNS:
+        posts = [_offset(line,i,-6.65) for i in range(start,end+1)]
+        normals = []
+        for a,b in pairwise(posts):
+            length = dist(a,b)
+            _check(length>0, 'Coincident fence posts')
+            normals.append(((b[1]-a[1])/length,(a[0]-b[0])/length))
+        outer,inner = [],[]
+        for j,(x,z) in enumerate(posts):
+            # At a corner, the bisector projects 14 cm onto each panel normal.
+            # At either end, the cap lies exactly across the final post.
+            u,v = normals[max(j-1,0)]
+            p,q = normals[min(j,len(normals)-1)]
+            dx,dz = u+p,v+q
+            projection = dx*u+dz*v
+            _check(projection>0, 'Folded fence')
+            dx,dz = .14*dx/projection,.14*dz/projection
+            outer.append((start+j,(x+dx,z+dz)))
+            inner.append((start+j,(x-dx,z-dz)))
+        _barrier(fences, remaining, line, road, outer+inner[::-1], 1.85, height+.08, 'fence')
+
+
+def _grid(mesh, roots, stage):
     """Check quadtree, indices, strip winding, cells, spans and collision face bounds."""
     raw = mesh.data
     _, node_count, _ = unpack_from('<3I', raw)
@@ -73,6 +243,9 @@ def _grid(mesh, roots):
     parents = {0: None}
     road = []
     counts = Counter()
+    walls = {} if stage==26 else None
+    rails = {} if stage==26 else None
+    fences = {} if stage==26 else None
     pos, next_group, next_index = 12, 0, 0
     for node in range(node_count):
         h = NODE.unpack_from(raw, pos)
@@ -123,16 +296,20 @@ def _grid(mesh, roots):
             next_face += n
             if j>=first+visible:
                 _check((texture,flags,surface,low,high,si,length,g[-1])==
-                       (0xffffffff,9220,0,render,nv,0,0,0), f'Wrong trunk group {j}')
+                       (0xffffffff,9220,0,render,nv,0,0,0), f'Wrong collision group {j}')
                 ids = indices[start-base:start-base+n]
-                _check(low <= min(ids) <= max(ids) < high, 'Trunk uses render vertices')
-                _trunks(verts, ids, roots)
+                _check(low <= min(ids) <= max(ids) < high, 'Hidden face uses render vertices')
+                counts['collidable_trees'] += _solids(verts, ids, roots, walls, rails, fences)
                 counts[0] += nf
                 for t in range((start-base)//3,(start-base+n)//3):
                     owners[t] = j, surface
                 continue
             _check(texture<len(mesh.names) and high<=render, 'Bad render material')
-            if surface in SURFACES:
+            if stage==26 and texture==100:
+                _check(mesh.names[texture]==BUILDING_ATLAS and (flags,surface) in ((262,14),(8198,3)),
+                       'Wrong Turtle Lake building material')
+                counts['building_triangles' if surface==14 else 'paving'] += nf
+            elif surface in SURFACES:
                 _check(flags & 8192 and mesh.names[texture] == SURFACES[surface], f'Wrong surface {j}')
             else:
                 # The roadside planes can be vertical and have no collision volume.
@@ -203,6 +380,18 @@ def _grid(mesh, roots):
            'Spatial tree does not cover map')
     _check(all(counts[k] > 0 for k in SURFACES), 'Missing road, shoulder or ground')
     _check(not roots, 'Missing tree collisions')
+    if stage==26:
+        _check(counts['building_triangles']>0 and counts['paving']>0, 'Missing Turtle Lake buildings or paving')
+        _landmarks(_footprints(walls, mesh.driving_line),mesh.driving_line)
+        counts['building_collision_walls'] = len(walls)
+        _guardrails(rails, mesh.driving_line, road)
+        counts['guardrail_collision_walls'] = len(rails)
+        _fences(fences, mesh.driving_line, road)
+        counts['fence_collision_walls'] = len(fences)
+    _check(counts[0]==4*counts['collidable_trees']+
+           2*(counts['building_collision_walls']+counts['guardrail_collision_walls']+
+              counts['fence_collision_walls']),
+           'Incorrect number of hidden collision faces')
     return road, counts
 
 
@@ -225,7 +414,30 @@ def _height(road, point, tolerance):
     raise ValueError(f'No physical asphalt within {tolerance} m of {point}')
 
 
-def _race(archive, mesh, road, pn):
+def _turtle_route(pts):
+    """Check the timed section against route landmarks in the game's frame."""
+    # X is west, Y down and Z south. These are independent landmarks from
+    # the Vake Park to Turtle Lake route, with the 20-knot run-in retained.
+    _check(len(pts)==682 and dist(pts[20],(574.13,89.60,-383.24))<1,
+           'Incorrect Turtle Lake start at Vake Park')
+    _check(dist(pts[661],(-535.47,-89.12,482.23))<1, 'Incorrect Turtle Lake finish')
+    for i,dx,dz in ((20,-.882,-.470), (661,-.969,-.248)):
+        x,z = pts[i+1][0]-pts[i-1][0], pts[i+1][2]-pts[i-1][2]
+        _check(x*dx+z*dz > .995*hypot(x,z), f'Wrong Turtle Lake heading at knot {i}')
+    # Measure changes of heading directly on the drivable spline over 24 m
+    # each side of the bend. The driver's right is (dz,-dx), so positive
+    # angles mean left. The gentle first left leads into a sharp right.
+    for i,x,z,turn in ((27,550,-397,9), (39,511,-418,-110), (54,538,-372,54),
+                       (231,31,92,-109), (337,440,98,101), (441,76,286,-30),
+                       (451,75,325,-28), (480,171,376,109)):
+        a,b,c = (pts[k][::2] for k in (i-6,i,i+6))
+        dot = (b[0]-a[0])*(c[0]-b[0])+(b[1]-a[1])*(c[1]-b[1])
+        angle = degrees(atan2(_cross(a,b,c),dot))
+        _check(dist(b,(x,z))<2 and abs(angle-turn)<8,
+               f'Turtle Lake knot {i} should turn {"left" if turn>0 else "right"} near {(x,z)}')
+
+
+def _race(archive, mesh, road, pn, stage):
     cfg = archive.read(next(e for e in archive.files if e.name.lower() == 'config.cfg'))
     _check(cfg[:4] == b'TCFG', 'Invalid race settings')
     chunks = {}
@@ -242,6 +454,9 @@ def _race(archive, mesh, road, pn):
     spline = chunks[b'driving line']
     pts = [unpack_from('<3f', spline, i+32) for i in range(264, len(spline), 80)]
     _check([(x,z) for x,_,z in pts] == mesh.driving_line, 'Driving line mismatch')
+    if stage==26:
+        _turtle_route(pts)
+        _check(all(a[1]>b[1] for a,b in pairwise(pts[20:662])), 'Turtle Lake descent in timed climb')
     for point in pts:
         _height(road, point, .01)
     for a,b in pairwise(pts):
@@ -273,11 +488,17 @@ def _race(archive, mesh, road, pn):
     for t,kind,code in iter_unpack('<fBxH8x', pn[16:]):
         _check(last < t < 1 and t >= 0 and kind < 3 and code < (42,20,11)[kind], 'Invalid pacenote')
         last = t
+    if stage==26:
+        # In particular the three switchbacks should call right, left, left.
+        calls = [code for _,kind,code in iter_unpack('<fBxH8x', pn[16:]) if kind==0]
+        _check([code for code in calls if code in (14,27)]==[27,27,14,14],
+               'Pace notes disagree with the Turtle Lake hairpins')
     distance = sum(dist(a,b) for a,b in pairwise(pts[20:gates[-1]+1]))
-    return dict(knots=len(pts), gates=len(gates), pacenotes=count, distance_m=round(distance, 1))
+    return dict(knots=len(pts), gates=len(gates), pacenotes=count, distance_m=round(distance, 1),
+                climb_m=round(pts[20][1]-pts[gates[-1]][1], 1))
 
 
-def _scenery(folder, archive, line):
+def _scenery(folder, archive, line, stage):
     # Index nearby road segments so we can test the clearance of every trunk
     # against both sides of a hairpin, independently of the placement code.
     nearby = defaultdict(list)
@@ -291,8 +512,13 @@ def _scenery(folder, archive, line):
     signatures = dict(rows)
     _check(magic == 0x31584352 and 0 < count < 16384 and count == len(signatures) == len(rows)
            and sorted(rows) == rows, 'Invalid renderer index')
-    for name in SURFACES.values():
-        tile = archive.read(next(e for e in archive.files if e.name.lower() == name))
+    tiles = list(SURFACES.values())
+    if stage==26:
+        tiles.append(BUILDING_ATLAS)
+    for name in tiles:
+        entries = [e for e in archive.files if e.name.lower()==name]
+        _check(len(entries)==1, f'Missing or duplicate texture {name}')
+        tile = archive.read(entries[0])
         tag, version, w, h, fmt, levels = unpack_from('<6I', tile)
         _check((tag,version,fmt) == (0xda7adde,1,0x31545844) and levels == max(w,h).bit_length()
                and len(tile) == 24 + sum(max(4,w>>i)*max(4,h>>i)//2 for i in range(levels)), name)
@@ -302,10 +528,14 @@ def _scenery(folder, archive, line):
             off = 24 + (h*j//16)*w*2 + w
             for b in tile[off:off+32]:
                 key = ((key ^ b)*16777619) & 0xffffffff
-        _check(signatures.get(key) == 1 << 24, f'Wrong stage signature for {name}')
-    woods = (folder/'25.woods').read_bytes()
-    grass = (folder/'25.bin').read_bytes()
-    slopes = (folder/'25.slope').read_bytes()
+        if name==BUILDING_ATLAS:
+            _check((w,h)==(2048,2048) and key not in signatures,
+                   'Invalid building atlas or collision with a terrain signature')
+        else:
+            _check(signatures.get(key) == 1 << (stage-1), f'Wrong stage signature for {name}')
+    woods = (folder/f'{stage}.woods').read_bytes()
+    grass = (folder/f'{stage}.bin').read_bytes()
+    slopes = (folder/f'{stage}.slope').read_bytes()
     nw, = unpack_from('<I', woods)
     nr, = unpack_from('<I', grass)
     _check(0 < nw <= 150000 and len(woods) == 4+32*nw, 'Invalid woodland count')
@@ -329,16 +559,24 @@ def _scenery(folder, archive, line):
     return dict(trees=trees, props=nw-trees, grass=nr), roots
 
 
-def verify(data: Path):
+def verify(data: Path, stage=25):
     """Read the generated profile's Data folder. Return counts or raise on any failed check."""
     data = Path(data)
-    path = data/'Levels/sabaduri1.rcx'
+    slot = {25:'sabaduri1',26:'turtlelk2'}[stage]
+    path = data/'Levels'/(slot+'.rcx')
     archive = Archive(path)
     mesh = StageMesh(path)
-    scenery, roots = _scenery(data/'RCX-Grass', archive, mesh.driving_line)
-    road, counts = _grid(mesh, roots)
-    result = _race(archive, mesh, road, (data/'Pacenotes/sabaduri1.pn').read_bytes())
-    result.update(scenery, collidable_trees=counts[0]//4)
+    scenery, roots = _scenery(data/'RCX-Grass', archive, mesh.driving_line, stage)
+    road, counts = _grid(mesh, roots, stage)
+    result = _race(archive, mesh, road, (data/'Pacenotes'/(slot+'.pn')).read_bytes(), stage)
+    if stage==26:
+        _check(2550 < result['distance_m'] < 2580 and 175 < result['climb_m'] < 182,
+               'Wrong Turtle Lake route or ascent')
+        result.update(building_triangles=counts['building_triangles'],
+                      building_collision_walls=counts['building_collision_walls'],
+                      fence_collision_walls=counts['fence_collision_walls'],
+                      guardrail_collision_walls=counts['guardrail_collision_walls'])
+    result.update(scenery, collidable_trees=counts['collidable_trees'])
     result.update(leaves=len(mesh.leaves), asphalt=counts[2], visual_faces=counts[14],
                   collision_faces=counts[0]+sum(counts[k] for k in SURFACES))
     return result
@@ -360,6 +598,9 @@ def verify_profile(root: Path):
     names = ('kenya','welsh','scottish','manx','arctic','usa')
     expected = {6*i+j: f'{name}{j+1}' for i,name in enumerate(names) for j in range(4)}
     expected[16] = 'sabaduri1'
+    if 'stages' in manifest:
+        _check(manifest['stages']==['sabaduri1','turtlelk2'], 'Wrong Georgian stage list')
+        expected[17]='turtlelk2'
     for launcher in ('Rally.exe','Rally4K.exe'):
         raw = (root/launcher).read_bytes()
         for index, name in expected.items():
@@ -373,6 +614,10 @@ def verify_profile(root: Path):
     _check(result['visual_faces']>0, 'Missing stage scenery')
     _check((root/'Data/RCX-Grass/georgia-card.bgra').stat().st_size==1024*1024*4,
            'Missing stage card')
+    if 17 in expected:
+        _check((root/'Data/RCX-Grass/georgia-card2.bgra').stat().st_size==1024*1024*4,
+               'Missing Turtle Lake stage card')
+        result['turtlelk2']=verify(root/'Data',26)
     result.update(playable_tracks=len(expected), launchers=2)
     return result
 
@@ -380,4 +625,4 @@ def verify_profile(root: Path):
 if __name__ == '__main__':
     data = Path(sys.argv[1])
     print(verify_profile(data.parent) if (data.parent/'Georgian Rally.json').exists()
-          else verify(data))
+          else {n: verify(data,n) for n in (25,26) if n==25 or (data/'Levels/turtlelk2.rcx').exists()})

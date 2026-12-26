@@ -21,6 +21,17 @@ public sealed class ModEngine {
         return version==GeorgiaVersion || version==TreesGeorgia || version==LegacyGeorgia;
     }
     const string Modular="RCX 3.0";
+    const string CurrentGeorgia="RCX 3.2.3";
+    // Keep the installed file list and hashes specific to each release.
+    // Setups without Georgian Rally continue to use the original modular stamp.
+    static readonly Dictionary<string,string> ModularManifests=new Dictionary<string,string>{
+        {Modular,"legacy"},
+        {"RCX 3.1","previous"},
+        {"RCX 3.2","previous32"},
+        {"RCX 3.2.1","previous321"},
+        {"RCX 3.2.2","previous322"},
+        {CurrentGeorgia,"manifest"}
+    };
     static Parts ReadParts(string[] stamp){
         int value;
         if(stamp.Length!=6 || !Int32.TryParse(stamp[5],out value))
@@ -53,7 +64,7 @@ public sealed class ModEngine {
         string[] stamp=File.ReadAllLines(marker);
         if(stamp.Length==0)throw new InvalidDataException("The backup record is empty.");
         resolution=GameResolution(root,stamp);
-        if(stamp[0]==Modular)return ReadParts(stamp);
+        if(ModularManifests.ContainsKey(stamp[0]))return ReadParts(stamp);
         var parts=Parts.Cars|Parts.Stages|Parts.FourK;
         if(IsGeorgia(stamp[0]))parts|=Parts.Georgia;
         if(stamp[0]==Version || stamp[0]==GeorgiaVersion)parts|=Parts.Controls|Parts.Trees;
@@ -227,7 +238,7 @@ public sealed class ModEngine {
         Require(new DriveInfo(Path.GetPathRoot(root)).AvailableFreeSpace>=Options.Megabytes(choice)*1000000L,
                 "Please free at least "+Options.Space(choice)+" on the game drive and try again.");
         string building=Path.Combine(store,"Building.txt"),prepared=Path.Combine(store,"Prepared.txt");
-        string stamp=Modular+"\n"+size.Width+"\n"+size.Height+"\n"+(cfg==null?"-":Assets.Hash(cfg))+"\n"+
+        string stamp=(a.Georgian?CurrentGeorgia:Modular)+"\n"+size.Width+"\n"+size.Height+"\n"+(cfg==null?"-":Assets.Hash(cfg))+"\n"+
                      a.Files.Single(f=>f.Name=="rcx8.dll").After+"\n"+(int)choice+"\n";
         NewFile(building,System.Text.Encoding.ASCII.GetBytes(stamp));
         try {
@@ -279,14 +290,15 @@ public sealed class ModEngine {
         string marker=complete?installed:inProgress?prepared:building;
         Require(File.Exists(marker),"There is no backup for this installation.");
         string[] stamp=File.ReadAllLines(marker);
-        bool modular=stamp.Length==6 && stamp[0]==Modular;
+        string manifest=null;
+        bool modular=stamp.Length==6 && ModularManifests.TryGetValue(stamp[0],out manifest);
         Require(modular || ((stamp.Length==4 || stamp.Length==5) && stamp[0]==LegacyBase) ||
                 (stamp.Length==5 && (stamp[0]==Version || stamp[0]==TreesBase)) ||
                 (stamp.Length==5 && IsGeorgia(stamp[0])),
                 "This backup was made by a different version of setup.");
         Parts choice=modular?ReadParts(stamp):Parts.Core;
-        if(modular)a.SelectParts(choice);
-        else if(IsGeorgia(stamp[0]))a.EnableGeorgia();
+        if(modular)a.SelectParts(choice,manifest);
+        else if(IsGeorgia(stamp[0]))a.EnableGeorgia("legacy");
         bool controls=modular?choice.HasFlag(Parts.Controls):stamp[0]==Version || stamp[0]==GeorgiaVersion;
         if(!modular && (controls || stamp[0]==TreesBase || stamp[0]==TreesGeorgia))a.EnableSolidTrees();
         if(stamp[0]==LegacyGeorgia){

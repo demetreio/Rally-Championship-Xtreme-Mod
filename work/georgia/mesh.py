@@ -3,10 +3,15 @@ from collections import defaultdict
 from math import sin, cos, dist, floor
 from struct import pack, iter_unpack
 from .road import area, normal, landscape
+from . import lake
+
+BUILDING_TILE='tex00953.tex'
+BUILDING=7
+PAVEMENT=8
 
 # Material slots refer to the template's texture name table.
 MATERIALS = ((77,8198,2), (34,8198,3), (37,8198,7), (105,262,14),
-             (104,262,14),(118,262,14),(133,262,14),
+             (104,262,14),(118,262,14),(133,262,14),(100,262,14),(100,8198,3),
              (0xffffffff,9220,0))
 # Scottish 2 uses an untextured, non-rendered group after its visible groups.
 TRUNK = len(MATERIALS)-1
@@ -29,8 +34,8 @@ def diffuse(x,z,shade=1.):
     return (n+4)<<16 | n<<8 | (n-6)
 
 
-def terrain(points):
-    left,right,land=landscape(points)
+def terrain(points,course="sabaduri",sites=None):
+    left,right,land=landscape(points,course,sites)
     faces=[]
     shoulder=[]
     def face(k,a,b,c):
@@ -42,7 +47,14 @@ def terrain(points):
         if k==1:
             shoulder.append((a[:3],b[:3],c[:3]))
     for tri in land:
-        face(2,*[(x,y,z,diffuse(x,z,.92),x/10,z/10) for x,y,z in tri])
+        if course=='turtle' and all(y==lake.WATER for _,y,_ in tri):
+            # Water follows the same triangulation as the bank, even in the inlets.
+            faces.append(lake.surface(tri))
+        paved=sites.paving(tri) if sites else None
+        if paved:
+            face(PAVEMENT,*paved)
+        else:
+            face(2,*[(x,y,z,diffuse(x,z,.92),x/10,z/10) for x,y,z in tri])
     length=0.
     for i,(x,y,z) in enumerate(points):
         if i:
@@ -211,6 +223,8 @@ def encode(faces,names):
     for k,expected in [(77,'tex03420.tex'),(34,'tex03713.tex'),(37,'tex03701.tex')]:
         if names[k].lower()!=expected:
             raise ValueError('Unexpected donor map texture table')
+    if any(f[0]==BUILDING for f in faces) and names[MATERIALS[BUILDING][0]].lower()!=BUILDING_TILE:
+        raise ValueError('Missing building material slot')
     nodes=[]
     materials=bytearray()
     extrema=bytearray()
