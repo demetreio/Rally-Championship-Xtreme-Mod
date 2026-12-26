@@ -54,12 +54,12 @@ Every install includes support for your display resolution, centered 4:3 menus, 
 
 | Upgrade | What you get |
 | --- | --- |
-| **4K launcher** | A second launcher that renders at 3840 × 2160 and scales the 16:9 picture to fit your display. |
-| **HD car textures** | Updated paint, details and finishes across 56 car archives. |
-| **Stage scenery** | Updated roads, grass, leaf cover, trees, roadside objects and distant scenery on the 24 original stages. |
+| **4K launcher** | A second launcher that renders at 3840 × 2160 and scales the 16:9 picture to fit your display. <br/>![RCX-20261226-075519-532-1920x1080-00.png](docs/images/RCX-20261226-075519-532-1920x1080-00.png)<br/>![RCX-20261226-074645-299-3440x1440-00.png](docs/images/RCX-20261226-074645-299-3440x1440-00.png)|
+| **HD car textures** | Updated paint, details and finishes across 56 car archives. <br/>![RCX-20261226-074702-601-3440x1440-00.png](docs/images/RCX-20261226-074702-601-3440x1440-00.png)|
+| **Stage scenery** | Updated roads, grass, leaf cover, trees, roadside objects and distant scenery on the 24 original stages. <br/>![RCX-20261226-075531-390-1920x1080-00.png](docs/images/RCX-20261226-075531-390-1920x1080-00.png)![RCX-20261226-075049-042-3440x1440-00.png](docs/images/RCX-20261226-075049-042-3440x1440-00.png)|
 | **Solid tree trunks** | The extra trees on the original stages stop the car. Requires **Stage scenery**. Leave this off for decorative trees. |
 | **Xbox and keyboard** | Analog steering and triggers, plus configurable driving controls. Requires the updated edition. |
-| **Georgian Rally** | Adds Sabaduri Forest as a separate 6.17 km stage with solid trees. Works independently of **Stage scenery**. Requires the updated edition. |
+| **Georgian Rally** | Adds Sabaduri Forest as a separate 6.17 km stage with solid trees. Works independently of **Stage scenery**. Requires the updated edition. <br/>![RCX-20261226-074726-653-3440x1440-00.png](docs/images/RCX-20261226-074726-653-3440x1440-00.png)![RCX-20261226-074735-857-3440x1440-00.png](docs/images/RCX-20261226-074735-857-3440x1440-00.png)|
 
 **Original edition** users can choose the four graphics options. Setup disables the two options that depend on the updated launcher. See [supported game versions](#supported-game-versions) if your copy looks different.
 
