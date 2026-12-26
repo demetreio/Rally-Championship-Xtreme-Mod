@@ -1,5 +1,7 @@
 # Rally Championship Xtreme Mod
 
+https://www.youtube.com/watch?v=qSLGiRhcS88
+
 **[Download RCX-Mod-Setup.exe](https://github.com/demetreio/Rally-Championship-Xtreme-Mod/releases/download/v3.2.7/RCX-Mod-Setup.exe)** · [Release notes](https://github.com/demetreio/Rally-Championship-Xtreme-Mod/releases/tag/v3.2.7) · [Restore the game](#restore-or-change-upgrades)
 
 Put **one file** beside `Rally.exe`, open it and choose your upgrades. The installer uses your copy of Rally Championship Xtreme, works offline and saves the originals so you can undo the changes.
