@@ -45,10 +45,10 @@ int main(void){
         openWoods(&solid,stage);
         assert(solid.count>0 && solid.count==trees-before);
         for(DWORD i=0;i<solid.count;i++)assert(solid.items[i].kind<6);
-        if(stage==24)assert(trees==221058);
+        if(stage==24)assert(trees==194514);
         // Sabaduri has 18,458 native canopies and the renderer draws the rest.
         if(stage==25)assert(solid.count==18403);
-        if(stage==26)assert(solid.count==6735);
+        if(stage==26)assert(solid.count==6738);
     }
     closeWoods(&solid);
     closeWoods(&woods);

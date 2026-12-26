@@ -63,7 +63,7 @@ public class SetupForm : Form
 
         Panel header = Block(0, 0, W, 94, Navy);
         header.Paint += PaintHeader;
-        Caption(header, "MOD INSTALLER    /    3.2.7", 29, 13, 420, 22, 13, true, Orange);
+        Caption(header, "MOD INSTALLER    /    3.3.3", 29, 13, 420, 22, 13, true, Orange);
         Caption(header, "Rally Championship Xtreme", 27, 31, 515, 48, 32, true, Color.White);
 
         Caption(this, "Game folder", 28, 106, 170, 28, 16, true, Ink);

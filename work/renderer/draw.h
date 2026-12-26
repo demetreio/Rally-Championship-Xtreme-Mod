@@ -33,6 +33,7 @@ static BOOL uiDraw(Dev*d, char mode, UINT n, const void*data, UINT stride){
     DWORD fvf=0;
     ++d->calls;
     if(debug||!d->flat)CALL(d->real,GetVertexShader,&fvf);
+    d->currentFVF=fvf;
     BOOL flat=(fvf&0xe)==D3DFVF_XYZRHW;
     if(flat||d->flat)++d->ui;else ++d->world;
     BOOL correct=d->world>65 || d->classicMenu;
@@ -63,6 +64,16 @@ static const void *adjust(Dev*d,const void *src,UINT count,UINT stride){
     }
     return d->scratch;
 }
+// RCX follows its textured lens sprites with one solid additive quad.
+// Only this glare pass covers the scene. The next uiDraw restores the HUD.
+static BOOL sunGlare(Dev *d){
+    DWORD dest,src,enabled,op;
+    return d->world>65 &&
+           SUCCEEDED(CALL(d->real,GetRenderState,D3DRS_DESTBLEND,&dest)) && dest==D3DBLEND_ONE &&
+           SUCCEEDED(CALL(d->real,GetRenderState,D3DRS_SRCBLEND,&src)) && src==D3DBLEND_SRCALPHA &&
+           SUCCEEDED(CALL(d->real,GetRenderState,D3DRS_ALPHABLENDENABLE,&enabled)) && enabled &&
+           SUCCEEDED(CALL(d->real,GetTextureStageState,0,D3DTSS_COLOROP,&op)) && op==D3DTOP_DISABLE;
+}
 static HRESULT WINAPI dev_DrawPrimitiveUP(IDirect3DDevice8 *self,D3DPRIMITIVETYPE t,UINT n,const void *data,UINT stride){
     Dev*d=(Dev*)self;
     float pause[32];
@@ -70,6 +81,11 @@ static HRESULT WINAPI dev_DrawPrimitiveUP(IDirect3DDevice8 *self,D3DPRIMITIVETYP
         pauseQuad(&d->pause,d->w,d->h,d->rw,d->rh,data,pause);
     if(panel)data=pause;
     if(uiDraw(d,panel?'P':'U',n,data,stride))data=adjust(d,data,needed(t,n),stride);
+    // The unbatched path exposes the oversized strip directly.
+    const float *v=data;
+    if(d->uiViewport && t==D3DPT_TRIANGLESTRIP && n==2 && stride==32 && v &&
+       v[0]==-2.f && v[1]==2.f && v[2]==.5f && v[24]==2.f && v[25]==-2.f && sunGlare(d))
+        uiViewport(d,FALSE);
     return CALL(d->real,DrawPrimitiveUP,t,n,data,stride);
 }
 static HRESULT WINAPI dev_DrawIndexedPrimitiveUP(IDirect3DDevice8 *self,D3DPRIMITIVETYPE t,UINT first,UINT count,UINT n,const void *idx,D3DFORMAT fmt,const void *data,UINT stride){
@@ -85,9 +101,18 @@ static HRESULT WINAPI dev_DrawPrimitive(IDirect3DDevice8 *self,D3DPRIMITIVETYPE 
 static HRESULT WINAPI dev_DrawIndexedPrimitive(IDirect3DDevice8 *self,D3DPRIMITIVETYPE t,UINT first,UINT count,UINT start,UINT n){
     Dev*d=(Dev*)self;
     uiDraw(d,'B',n,NULL,0);
-    if(d->uiViewport && t==D3DPT_TRIANGLELIST && n==2 && count==4 && pauseDimmer(&d->pause,d->real))
+    if(d->uiViewport && t==D3DPT_TRIANGLELIST && n==2 && count==4 &&
+       (pauseDimmer(&d->pause,d->real) || sunGlare(d)))
         uiViewport(d,FALSE);
+    BOOL world=d->verge && d->main && !d->flat;
+    BOOL firstTerrain=world && prepareVerge(d);
+    LightState old={0};
+    if(world && d->lighting && (firstTerrain || sameTerrain(d)))
+        beginLight(d->real,&d->verge->light,&old);
     HRESULT hr=CALL(d->real,DrawIndexedPrimitive,t,first,count,start,n);
-    if(SUCCEEDED(hr) && d->verge && d->main && !d->flat)drawVerge(d);
+    if(firstTerrain && SUCCEEDED(hr))drawVerge(d);
+    if(old.air)d->hazeDraws++;
+    if(old.slot)d->shadowDraws++;
+    if(old.air || old.slot)endLight(d->real,&old);
     return hr;
 }

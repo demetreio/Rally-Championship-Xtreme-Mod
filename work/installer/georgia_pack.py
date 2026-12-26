@@ -107,7 +107,9 @@ def pack(template_command, original, language_dir, destination, zig):
                                       ('3.2.2','previous322'), ('3.2.3','previous323'),
                                       ('3.2.4','previous324'),
                                       ('3.2.5','previous325'),
-                                      ('3.2.6','previous326')):
+                                      ('3.2.6','previous326'),
+                                      ('3.2.7','previous327'),
+                                      ('3.3.0','previous330')):
                 records = Path(__file__).with_name(f'georgia-{version}.tsv').read_text(encoding='ascii')
                 z.writestr(resource,records.strip())
             z.writestr('manifest','\n'.join(manifest))

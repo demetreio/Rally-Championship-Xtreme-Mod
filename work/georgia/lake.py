@@ -24,6 +24,10 @@ def distance(x,z):
     return (-1 if inside else 1)*nearest**.5
 
 
+def beach(x,y,z):
+    return 320<x<755 and z>520 and abs(y-WATER)<=2.5 and distance(x,z)<10
+
+
 def overlook(x,z):
     # Break the canopy on the final approach to allow views of the north shore.
     return 345<x<640 and 470<z<575 and z>478+.055*(x-350)

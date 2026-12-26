@@ -1,4 +1,4 @@
-"""Bake extra non-colliding scenery from terrain in the distance stage packs.
+"""Bake trees and roadside scenery from the stock terrain.
 
 Each NN.woods contains a little-endian uint32 count then <6fII for each item:
 world position (Y down), width, height, yaw, opaque lighting colour and kind.
@@ -15,6 +15,8 @@ from random import Random
 from struct import Struct, pack, unpack_from
 
 from grass_points import BASE, TRACKS
+from shoreline import Shore, water_surface
+import farmland
 from texinfo.stage_mesh import StageMesh
 from texinfo.rcx import Archive
 
@@ -64,13 +66,15 @@ def distance(x, z, line):
 
 
 class Land:
-    def __init__(self, path, number):
+    def __init__(self, path, number, names=None):
         self.ground = defaultdict(list)
         self.hazards = defaultdict(list)
         self.lines = defaultdict(list)
         self.points = defaultdict(list)
         self.occupied = defaultdict(list)
         self.water_meshes = 0
+        self.shore = Shore()
+        self.farm = farmland.Fields()
         self.length = 0.
         self.pieces = []
         self.stations = []
@@ -87,9 +91,11 @@ class Land:
             insert(self.lines, line, min(x,b[0]), min(z,b[1]),
                    max(x,b[0]), max(z,b[1]), 20)
         self.props(Archive(path))
-        names = labels()[path.name.lower()]
+        if names is None:
+            names = labels()[path.name.lower()]
         for t,r,flags,s,verts,ids in mesh.groups():
             layer = names.get(t)
+            self.farm.observe(t,s,verts,layer)
             if layer in ("tree", "trunk", "shrub", "tuft"):
                 # Keep clear of the vertical spine of original foliage fans.
                 for x,y,z,_,u,v,*_ in verts:
@@ -118,9 +124,11 @@ class Land:
                 if i & 1:
                     a,b = b,a
                 if category == "ground":
-                    self.add_ground(a,b,c,layer,secondary,bool(r),s)
+                    self.add_ground(a,b,c,layer,secondary,t,r,s)
                 else:
                     self.exclude(a,b,c,category)
+                    if category == "water" and water_surface(t,s):
+                        self.shore.add(a,b,c)
 
     def props(self, archive):
         config = archive.read(next(e for e in archive.files if e.name.lower()=="config.cfg"))
@@ -162,11 +170,13 @@ class Land:
         vertices = []
         for i in range(nv):
             x,y,z = unpack_from("<3f",data,p+64*i)
-            vertices.append((m[0]*x+m[4]*y+m[8]*z+m[12],0,
+            vertices.append((m[0]*x+m[4]*y+m[8]*z+m[12],
+                             m[1]*x+m[5]*y+m[9]*z+m[13],
                              m[2]*x+m[6]*y+m[10]*z+m[14]))
         for i in range(ni//3):
             a,b,c = unpack_from("<3H",data,p+nv*64+6*i)
             self.exclude(vertices[a],vertices[b],vertices[c],"water")
+            self.shore.add(vertices[a],vertices[b],vertices[c])
         self.water_meshes += 1
 
     def exclude(self, a, b, c, category):
@@ -180,7 +190,7 @@ class Land:
         info = (x0,z0,x1,z1,category,edges,area)
         insert(self.hazards,info,x0,z0,x1,z1,5.)
 
-    def add_ground(self, a,b,c,layer,second,mixed,surface):
+    def add_ground(self, a,b,c,layer,second,primary,secondary,surface):
         x,y,z = a[:3]
         u,v,w = b[0]-x,b[1]-y,b[2]-z
         p,q,r = c[0]-x,c[1]-y,c[2]-z
@@ -192,27 +202,27 @@ class Land:
         if slope > .8:
             return
         col = a[3],b[3],c[3]
-        cell = x,y,z,r/det,-p/det,-w/det,u/det,sx,sz,slope,col,layer,second,mixed,surface
+        cell = x,y,z,r/det,-p/det,-w/det,u/det,sx,sz,slope,col,layer,second,primary,secondary,surface
         insert(self.ground,cell,min(x,b[0],c[0]),min(z,b[2],c[2]),
                max(x,b[0],c[0]),max(z,b[2],c[2]))
 
     def locate(self, cell, x, z):
-        for ax,ay,az,u,v,w,t,sx,sz,slope,colors,layer,second,mixed,surface in self.ground.get(cell,()):
+        for ax,ay,az,u,v,w,t,sx,sz,slope,colors,layer,second,primary,secondary,surface in self.ground.get(cell,()):
             dx,dz = x-ax,z-az
             b,c = dx*u+dz*v,dx*w+dz*t
             if b<0 or c<0 or b+c>1:
                 continue
             a = 1-b-c
             ca,cb,cc = colors
-            if mixed:
+            if secondary:
                 blend = ((ca>>24)*a+(cb>>24)*b+(cc>>24)*c)/255.
                 if (second=="avoid" and blend>.12) or (not second and blend>.35):
                     continue
                 if blend>.5:
-                    layer = second
+                    layer,primary = second,secondary
             if layer not in GREEN and layer!="rock":
                 continue
-            return ay+dx*sx+dz*sz,sx,sz,slope,layer,surface,colors,(a,b,c)
+            return ay+dx*sx+dz*sz,sx,sz,slope,layer,surface,colors,(a,b,c),primary
 
     def clear(self, cell, x, z, radius):
         for x0,z0,x1,z1,category,edges,area in self.hazards.get(cell,()):
@@ -294,7 +304,7 @@ def build(n, levels=SOURCE, destination=DEST, audit=AUDIT):
                  water_meshes=land.water_meshes, line_m=round(land.length))
     for tree in (True,False):
         target = 9*TREES[n-1] if tree else max(9*max(SHRUBS[n-1],land.instances),round(land.length*.48))
-        accepted = tries = nearby = 0
+        accepted = tries = nearby = cleared = farm = 0
         closest,max_slope = 1e6,0.
         while accepted < target and tries < target*90:
             tries += 1
@@ -311,7 +321,7 @@ def build(n, levels=SOURCE, destination=DEST, audit=AUDIT):
             face = land.locate(cell,x,z)
             if not face:
                 continue
-            y,sx,sz,slope,layer,surface,colors,weights = face
+            y,sx,sz,slope,layer,surface,colors,weights,texture = face
             if tree and (slope>.72 or layer=="rock"):
                 continue
             if not tree and slope>.58:
@@ -334,14 +344,23 @@ def build(n, levels=SOURCE, destination=DEST, audit=AUDIT):
                 continue
             yaw = atan2(sx,-sz) if kind==10 else rng.random()*2*pi
             color = lighting(colors,weights,rng.uniform(.89,1.06))
-            result.extend(RECORD.pack(x,y,z,width,height,yaw,color,kind))
-            counts[kind] += 1
+            # Keep the original RNG sequence and spacing, including rejected
+            # roots. A shoreline change must never reshuffle inland scenery.
             land.occupied[cell].append((x,z,pad))
             accepted += 1
+            if tree and land.shore.clear_tree(name,x,y,z,layer,surface,texture):
+                cleared += 1
+                continue
+            if tree and land.farm.clear_tree(name,x,y,z,layer,surface,texture,slope):
+                farm += 1
+                continue
+            result.extend(RECORD.pack(x,y,z,width,height,yaw,color,kind))
+            counts[kind] += 1
             nearby += near < 20
             closest = min(closest,near)
             max_slope = max(max_slope,slope)
-        stats["trees" if tree else "roadside"] = dict(target=target,count=accepted,under20m=nearby,
+        stats["trees" if tree else "roadside"] = dict(
+            target=target,count=accepted-cleared-farm,shore_removed=cleared,farm_removed=farm,under20m=nearby,
             min_route_m=round(closest,3),max_slope=round(max_slope,3),attempts=tries)
     stats["kinds"] = dict(sorted(counts.items()))
     total = sum(counts.values())

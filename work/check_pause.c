@@ -4,12 +4,20 @@
 #define CHECK(expr) do{if(!(expr)){fprintf(stderr,"%s failed at %d\n",#expr,__LINE__);exit(1);}}while(0)
 
 static D3DVIEWPORT8 vp;
-static DWORD destBlend;
+static DWORD srcBlend,destBlend,blendEnabled,colorOp;
 static float captured[32];
 static HRESULT WINAPI getVP(IDirect3DDevice8 *r,D3DVIEWPORT8 *v){*v=vp;return S_OK;}
 static HRESULT WINAPI setVP(IDirect3DDevice8 *r,const D3DVIEWPORT8 *v){vp=*v;return S_OK;}
 static HRESULT WINAPI state(IDirect3DDevice8 *r,D3DRENDERSTATETYPE t,DWORD *v){
-    *v=t==D3DRS_SRCBLEND?D3DBLEND_ZERO:destBlend;
+    if(t==D3DRS_SRCBLEND)*v=srcBlend;
+    else if(t==D3DRS_DESTBLEND)*v=destBlend;
+    else if(t==D3DRS_ALPHABLENDENABLE)*v=blendEnabled;
+    else return E_FAIL;
+    return S_OK;
+}
+static HRESULT WINAPI textureState(IDirect3DDevice8 *r,DWORD stage,D3DTEXTURESTAGESTATETYPE t,DWORD *v){
+    CHECK(stage==0 && t==D3DTSS_COLOROP);
+    *v=colorOp;
     return S_OK;
 }
 static HRESULT WINAPI strip(IDirect3DDevice8 *r,D3DPRIMITIVETYPE t,UINT n,const void *data,UINT stride){
@@ -22,7 +30,7 @@ static HRESULT WINAPI indexed(IDirect3DDevice8 *r,D3DPRIMITIVETYPE t,UINT first,
 }
 static IDirect3DDevice8Vtbl methods={
     .GetViewport=getVP,.SetViewport=setVP,.GetRenderState=state,
-    .DrawPrimitiveUP=strip,.DrawIndexedPrimitive=indexed
+    .GetTextureStageState=textureState,.DrawPrimitiveUP=strip,.DrawIndexedPrimitive=indexed
 };
 static IDirect3DDevice8 device={&methods};
 static void quad(Dev *d,float x,float y,float w,float h,float z){
@@ -42,6 +50,31 @@ static float x(int i){return vp.X+(1+captured[8*i])*vp.Width*.5f;}
 static float y(int i){return vp.Y+(1-captured[8*i+1])*vp.Height*.5f;}
 #define CHECK_NEAR(a,b) CHECK(fabsf((a)-(b))<.01f)
 
+static void checkGlare(Dev *d){
+    UINT hud=min(d->rw,d->rh*4/3);
+    srcBlend=D3DBLEND_SRCALPHA;destBlend=D3DBLEND_ONE;
+    blendEnabled=TRUE;colorOp=D3DTOP_MODULATE;
+    // The textured lens sprites use the same blend as the glare wash.
+    dev_DrawIndexedPrimitive(&d->iface,D3DPT_TRIANGLELIST,0,4,0,2);
+    CHECK(vp.Width==hud);
+    colorOp=D3DTOP_DISABLE;
+    dev_DrawIndexedPrimitive(&d->iface,D3DPT_TRIANGLELIST,0,4,0,2);
+    CHECK(vp.X==0 && vp.Width==d->rw && vp.Height==d->rh);
+    // A smaller strip, even in the same state, keeps the normal HUD.
+    quad(d,300,230,30,30,.5f);
+    CHECK(vp.X==(d->rw-hud)/2 && vp.Width==hud);
+    quad(d,-.5f*d->w,-.5f*d->h,2*d->w,2*d->h,.5f);
+    CHECK(vp.X==0 && vp.Width==d->rw && vp.Height==d->rh);
+    blendEnabled=FALSE;
+    dev_DrawIndexedPrimitive(&d->iface,D3DPT_TRIANGLELIST,0,4,0,2);
+    CHECK(vp.Width==hud);
+    blendEnabled=TRUE;
+    d->classicMenu=TRUE;d->world=0;
+    dev_DrawIndexedPrimitive(&d->iface,D3DPT_TRIANGLELIST,0,4,0,2);
+    CHECK(vp.Width==hud);
+    d->classicMenu=FALSE;d->world=100;
+    srcBlend=D3DBLEND_ZERO;destBlend=D3DBLEND_INVSRCALPHA;
+}
 static void check(UINT w,UINT h,UINT rw,UINT rh,BOOL corner){
     Dev d={0};
     int paused=0;
@@ -51,6 +84,7 @@ static void check(UINT w,UINT h,UINT rw,UINT rh,BOOL corner){
     d.w=w;d.h=h;d.rw=rw;d.rh=rh;d.real=&device;
     d.anchor=corner;d.world=100;d.main=TRUE;d.flat=TRUE;
     vp=(D3DVIEWPORT8){0,0,rw,rh,0,1};
+    checkGlare(&d);
     float s=min(rw/640.f,rh/480.f);
     quad(&d,273,231,254,24,.001f);
     CHECK(!d.pause.centerY);
@@ -87,7 +121,7 @@ static void check(UINT w,UINT h,UINT rw,UINT rh,BOOL corner){
     paused=0;
     quad(&d,273,231,254,24,.001f);
     CHECK_NEAR(x(0),oldX);CHECK_NEAR(y(0),oldY);
-    printf("%u x %u -> %u x %u: panel %.1f x %.1f, center %.1f,%.1f, corner HUD %d OK\n",
+    printf("%u x %u -> %u x %u: panel %.1f x %.1f, center %.1f,%.1f, corner HUD %d, sun glare OK\n",
            w,h,rw,rh,254*s,97*s,rw*.5f,rh*.5f,corner);
 }
 int main(void){

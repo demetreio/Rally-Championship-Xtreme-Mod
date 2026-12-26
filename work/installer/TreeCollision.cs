@@ -28,6 +28,20 @@ internal sealed partial class Assets {
             throw new InvalidDataException("Incomplete tree collision data.");
     }
 
+    // Shore and farm clearings changed the tree positions in separate builds.
+    // Always check the older placement files on restore, but use the older
+    // level hashes only if the player also installed solid trunks.
+    internal void UseLegacyWoodlandHashes(Version version){
+        string name=version<new Version(3,3,0)?"woodland-3.2.7.tsv":"woodland-3.3.0.tsv";
+        var hashes=Encoding.ASCII.GetString(Get(name)).Split('\n')
+            .Select(row=>row.Split('\t')).ToDictionary(p=>p[0],p=>p[1]);
+        if(hashes.Count!=61)throw new InvalidDataException("Incomplete legacy woodland manifest.");
+        foreach(var f in Files){
+            if(f.TreeMap>=0 || (!f.Optional && f.Name.EndsWith(".woods",StringComparison.Ordinal)))
+                f.After=hashes[f.Name];
+        }
+    }
+
     // Consume every original section once. A negative size indicates that
     // existing fields need a difference mask, e.g. rebased material indices.
     static byte[] ExpandMap(byte[] source,byte[] edits){

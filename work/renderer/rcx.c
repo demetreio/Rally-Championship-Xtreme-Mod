@@ -9,6 +9,8 @@
 #include <stdlib.h>
 #define CALL(r,f,...) ((r)->lpVtbl->f((r),##__VA_ARGS__))
 #include "pause.h"
+#include "dirt.h"
+#include "motor.h"
 typedef struct {IDirect3D8 iface; IDirect3D8 *real; LONG refs;} Api;
 typedef struct {
     IDirect3DDevice8 iface; IDirect3DDevice8 *real; LONG refs;
@@ -16,7 +18,13 @@ typedef struct {
     unsigned w,h,rw,rh,tw,th;
     BOOL uhd,main,flat,uiViewport,anchor,classicMenu;
     int placement;
+    BOOL lighting,lightHeld;
+    DWORD currentFVF,skyDraws,shadowDraws,hazeDraws;
     PauseMenu pause;
+    CarDirt dirt;
+    MotorAudio audio;
+    BOOL liveCar,tracked;
+    float lastX,lastZ;
     D3DVIEWPORT8 normalVP;
     IDirect3DTexture8 *hdr;
     IDirect3DSurface8 *scene,*depth,*back,*backz;
@@ -46,6 +54,7 @@ static IDirect3DBaseTexture8 *geTexture(Dev*,IDirect3DBaseTexture8*);
 #define FIELD(address) (*(volatile int*)(uintptr_t)(address))
 #endif
 #include "verge.h"
+#include "drive.h"
 static void setup(Dev* d,D3DPRESENT_PARAMETERS *pp);
 static void drop(Dev *d);
 #ifdef RCX_GEORGIA
@@ -64,7 +73,7 @@ __declspec(dllexport) IDirect3D8 * WINAPI CreateRally8(UINT sdk){
     o->iface.lpVtbl=&api_methods;o->real=real;o->refs=1;
     debug=GetFileAttributesA("RCX-Trace.txt")!=INVALID_FILE_ATTRIBUTES;
     if(!logfile)logfile=fopen("RCX-Graphics.log","w");
-    trace("RCX Graphics 3.2.7 / Direct3D device API %u",sdk);
+    trace("RCX Graphics 3.3.3 / Direct3D device API %u",sdk);
 #ifdef RCX_CONTROLS
     padInit();
 #endif
@@ -96,6 +105,7 @@ static HRESULT WINAPI api_CreateDevice(IDirect3D8 *self,UINT adapter,D3DDEVTYPE 
     d->iface.lpVtbl=&dev_methods;d->real=r;d->parent=o;api_AddRef(self);d->refs=1;
     d->anchor=GetPrivateProfileIntA("Interface","CornerHUD",0,".\\RCX-Graphics.ini")!=0;
     d->classicMenu=GetPrivateProfileIntA("Interface","ClassicMenu",0,".\\RCX-Graphics.ini")!=0;
+    d->lighting=GetPrivateProfileIntA("Lighting","Enabled",1,".\\RCX-Graphics.ini")!=0;
     setup(d,pp);*out=&d->iface;return hr;
 }
 static ULONG WINAPI dev_AddRef(IDirect3DDevice8 *self){return InterlockedIncrement(&((Dev*)self)->refs);}
@@ -115,6 +125,10 @@ static HRESULT WINAPI dev_GetDirect3D(IDirect3DDevice8 *self,IDirect3D8 **out){
     Dev*d=(Dev*)self;*out=&d->parent->iface;api_AddRef(*out);return S_OK;
 }
 static void drop(Dev *d){
+#ifdef RCX_CONTROLS
+    padRumbleStop();
+#endif
+    motorDrop(&d->audio);
 #ifdef RCX_GEORGIA
     geRelease();
 #endif
@@ -127,6 +141,12 @@ static void setup(Dev *d,D3DPRESENT_PARAMETERS *pp){
     IDirect3DDevice8 *r=d->real;
     initVerge(d);
     pauseInit(&d->pause);
+    dirtInit(&d->dirt);
+    motorInit(&d->audio);
+    d->liveCar=driveLayout();
+    d->tracked=FALSE;
+    trace("Driving: %s, car dirt %d, exhaust %.0f%%, turbo %.0f%%",d->liveCar?"vehicle telemetry":"terrain only",
+          d->dirt.enabled,d->audio.exhaust*100,d->audio.turbo*100);
     d->uiViewport=d->flat=FALSE;
     d->main=TRUE;d->w=d->rw=pp->BackBufferWidth;d->h=d->rh=pp->BackBufferHeight;
     D3DCAPS8 caps={0};CALL(r,GetDeviceCaps,&caps);

@@ -4,10 +4,18 @@ typedef struct {float x,y,z; DWORD color;} Seed;
 typedef struct {DWORD hash,mask;} Tile;
 enum { CELL_COUNT=65536, BLADE_VERTS=60000 };
 #include "woodland.h"
+#include "lighting.h"
+#include "sky.h"
+#include "crowd.h"
 typedef struct Verge {
     DWORD total,course,frame,choices,bound,reports,attempts,racing;
     BOOL painted,grass,gameLayout;
     Woodland woods;
+    Crowd crowd;
+    Daylight light;
+    UINT number;
+    D3DMATRIX camera,projection;
+    float cx,cy,cz;
     Tile *map;
     DWORD *next;
     DWORD cells[CELL_COUNT];
@@ -20,7 +28,9 @@ static const GUID stageID={0xab93af46,0x68d2,0x4c0d,{0xbd,0x37,0x9b,0x68,0x4b,0x
 static void releaseVerge(Dev *d){
     Verge *v=d->verge;
     if(!v)return;
+    closeDaylight(&v->light);
     closeWoods(&v->woods);
+    closeCrowd(&v->crowd);
     free(v->map);free(v->next);free(v->roots);free(v->feet);free(v);d->verge=NULL;
 }
 static void initVerge(Dev *d){
@@ -43,7 +53,10 @@ static void initVerge(Dev *d){
                     !memcmp(exe+0x53150,"\xb8\x20\xce\x68\x00\xc3",6) &&
                     !memcmp(exe+0x651d4,"\x8b\x50\x54\x8b\x48\x50",6);
             }
+            initDaylight(&v->light,d->real,v->gameLayout);
             v->grass=grass;
+            v->crowd.enabled=GetPrivateProfileIntA("Interface","Spectators",1,".\\RCX-Graphics.ini")!=0;
+            v->crowd.flashes=GetPrivateProfileIntA("Interface","CameraFlashes",1,".\\RCX-Graphics.ini")!=0;
             v->woods.enabled=forest;
             v->frame=0xffffffff;
             v->total=header[1];
@@ -92,9 +105,19 @@ static HRESULT WINAPI dev_SetTexture(IDirect3DDevice8 *self,DWORD stage,IDirect3
 #ifdef RCX_GEORGIA
     if(stage==0)texture=geTexture(d,texture);
 #endif
+    if(stage==0 && texture && d->lighting){
+        IDirect3DBaseTexture8 *original=texture;
+        texture=skyTexture(d->real,texture);
+        if(texture!=original)d->skyDraws++;
+    }
+    IDirect3DBaseTexture8 *courseSource=texture;
+    if(stage==0 && texture && d->main && !d->flat){
+        if(d->verge)texture=windScrubTexture(d->real,texture,d->verge->number);
+        texture=dirtTexture(&d->dirt,d->real,texture);
+    }
     HRESULT hr=CALL(d->real,SetTexture,stage,texture);
     if(SUCCEEDED(hr) && d->verge && stage==0)
-        d->verge->bound=courseTile(d->verge,texture);
+        d->verge->bound=courseTile(d->verge,courseSource);
     return hr;
 }
 static UINT bucket(int x,int z){
@@ -107,6 +130,7 @@ static void loadCourse(Verge *v,DWORD mask){
     memset(v->cells,0,sizeof(v->cells));
     int number=1;
     while(mask>1){++number;mask>>=1;}
+    v->number=number;
     openWoods(&v->woods,number);
     if(!v->grass)return;
     char name[64];snprintf(name,sizeof(name),"RCX-Grass\\%02d.bin",number);
@@ -195,20 +219,21 @@ static BOOL terrainBatch(Verge *v,DWORD fvf,DWORD world){
     return v->choices && !(v->choices&(v->choices-1)) &&
         ((v->choices&GEORGIA_MASK) || terrain || world>=8);
 }
-static void drawVerge(Dev *d){
+// Resolve the camera once, before the first terrain draw, so that even
+// the nearest strip receives lighting. Render the geometry only on success.
+static BOOL prepareVerge(Dev *d){
     Verge *v=d->verge;
     if(v->frame!=d->frame){
         v->painted=FALSE;v->frame=d->frame;v->choices=(1u<<26)-1;
         v->racing=v->gameLayout?racingCourse():0;
     }
-    if(v->painted || (!v->bound && !v->racing))return;
+    if(v->painted || (!v->bound && !v->racing))return FALSE;
     IDirect3DDevice8 *r=d->real;
-    DWORD fvf;
-    if(FAILED(CALL(r,GetVertexShader,&fvf)))return;
-    if(!terrainBatch(v,fvf,d->world))return;
+    DWORD fvf=d->currentFVF;
+    if(!terrainBatch(v,fvf,d->world))return FALSE;
     D3DMATRIX m,w,p;
     if(FAILED(CALL(r,GetTransform,D3DTS_VIEW,&m)) || FAILED(CALL(r,GetTransform,D3DTS_WORLD,&w)) ||
-       FAILED(CALL(r,GetTransform,D3DTS_PROJECTION,&p)) || fabsf(p._34)<.5f)return;
+       FAILED(CALL(r,GetTransform,D3DTS_PROJECTION,&p)) || fabsf(p._34)<.5f)return FALSE;
     if(v->course!=v->choices)loadCourse(v,v->choices);
     if(debug && (v->reports<2 || (d->frame<100000 && d->frame%500==0))){
         DWORD start=0,end=0,fog=0;
@@ -229,23 +254,57 @@ static void drawVerge(Dev *d){
         for(int k=0;k<4;k++)s+=w.m[row][k]*view.m[k][col];
         m.m[row][col]=s;
     }
-    v->painted=TRUE;
     float cx=-(m._41*m._11+m._42*m._12+m._43*m._13);
     float cy=-(m._41*m._21+m._42*m._22+m._43*m._23);
     float cz=-(m._41*m._31+m._42*m._32+m._43*m._33);
-    if(!(fabsf(cx)<10000 && fabsf(cy)<10000 && fabsf(cz)<10000))return;
+    if(!(fabsf(cx)<10000 && fabsf(cy)<10000 && fabsf(cz)<10000))return FALSE;
+    v->camera=m;v->projection=p;v->cx=cx;v->cy=cy;v->cz=cz;
+    Daylight *l=&v->light;
+    l->world=w;l->ready=FALSE;l->strength=0;
+    l->spectators=v->woods.count && crowdReady(&v->crowd,r);
+    if(d->lighting){
+        stageLight(l,v->number);
+        l->ready=canopyMap(l,&v->woods,r,v->number,cx,cz);
+        if(l->ready)l->uv=canopyUV(&m,cx-l->left,cz-l->top);
+    }
+    v->woods.sunlight=l->strength;
+    v->woods.sunX=l->sunX;v->woods.sunZ=l->sunZ;
+    return TRUE;
+}
+
+static BOOL sameTerrain(Dev *d){
+    const Verge *v=d->verge;
+    if(!v->painted || !v->light.strength || (v->bound && !(v->bound&v->course)))return FALSE;
+    // TEX1 is also used on cars. Require a recognised stage texture and
+    // the same world transform as the terrain instead of relying on FVF.
+    if(d->currentFVF!=0x242 && !(d->currentFVF==0x142 && (v->bound&v->course)))return FALSE;
+    D3DMATRIX w;
+    return SUCCEEDED(CALL(d->real,GetTransform,D3DTS_WORLD,&w)) && !memcmp(&w,&v->light.world,sizeof(w));
+}
+
+static void drawVerge(Dev *d){
+    Verge *v=d->verge;
+    v->painted=TRUE;
+    IDirect3DDevice8 *r=d->real;
+    D3DMATRIX m=v->camera,p=v->projection;
+    DWORD fvf=d->currentFVF;
+    float cx=v->cx,cy=v->cy,cz=v->cz;
     BOOL georgia=(v->course&GEORGIA_MASK)!=0;
     if(georgia && v->reports<2)
         trace("%s: fvf %lx mask %lx camera %.1f %.1f %.1f",
               v->course==TURTLE_LAKE?"Turtle Lake":"Sabaduri",fvf,v->bound,cx,cy,cz);
     BOOL report=(georgia && v->reports<2) || (debug && (v->reports<3 || (d->frame<100000 && d->frame%500==0)));
+    windFrame(&v->woods.wind,v->number,GetTickCount(),d->pause.paused && *d->pause.paused);
     if(v->woods.count)drawWoods(&v->woods,r,&m,&p,cx,cy,cz,report);
+    if(v->light.spectators)
+        drawCrowd(&v->crowd,r,&v->light,&m,&p,cx,cy,cz,v->number,
+                  d->pause.paused && *d->pause.paused,report);
     if(!v->roots||!v->next){v->reports++;return;}
     int bx=(int)floorf(cx/8),bz=(int)floorf(cz/8),count=0;
     DWORD op=0;
     CALL(r,GetTextureStageState,0,D3DTSS_COLOROP,&op);
     float gain=op==D3DTOP_MODULATE2X?2.f:1.f;
-    BOOL dry=(v->course&0xf00f0u)!=0;
+    BOOL dry=windDry(v->number);
     DWORD token=0;
     IDirect3DVertexBuffer8 *vb=NULL;
     UINT stride=0;
@@ -271,7 +330,7 @@ static void drawVerge(Dev *d){
                 if(FAILED(hr))goto finish;
             }
             Footprint foot=v->feet?v->feet[id-1]:(Footprint){0,0,50,0};
-            count+=blades(v->vertices+count,a,id,sqrtf(dd),dry,gain,foot);
+            count+=windBlades(v->vertices+count,a,id,sqrtf(dd),dry,gain*grassLight(&v->light,a.x,a.z),foot,&v->woods.wind);
             roots++;
             if(dd<=225.f)close++;
         }

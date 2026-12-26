@@ -21,7 +21,7 @@ public sealed class ModEngine {
         return version==GeorgiaVersion || version==TreesGeorgia || version==LegacyGeorgia;
     }
     const string Modular="RCX 3.0";
-    const string CurrentVersion="RCX 3.2.7";
+    const string CurrentVersion="RCX 3.3.3";
     // Keep the installed file list and hashes specific to each release.
     // Before 3.2.7 non-Georgian setups shared the 3.0 stamp. All new
     // setups need a version so restore can reproduce both launcher layouts.
@@ -35,6 +35,10 @@ public sealed class ModEngine {
         {"RCX 3.2.4","previous324"},
         {"RCX 3.2.5","previous325"},
         {"RCX 3.2.6","previous326"},
+        {"RCX 3.2.7","previous327"},
+        {"RCX 3.3.0","previous330"},
+        {"RCX 3.3.1","manifest"},
+        {"RCX 3.3.2","manifest"},
         {CurrentVersion,"manifest"}
     };
     static Parts ReadParts(string[] stamp){
@@ -320,6 +324,9 @@ public sealed class ModEngine {
         SafePaths(a);
         if(complete || inProgress){
             progress(5,"Checking the original backup");
+            var installedVersion=modular?new System.Version(stamp[0].Substring(4)):new System.Version(2,0);
+            if(installedVersion<new System.Version(3,3,1) && (!modular || choice.HasFlag(Parts.Stages)))
+                a.UseLegacyWoodlandHashes(installedVersion);
             // A rebuild can have a different DLL timestamp. Verify against
             // the installed build, including the original four-line release.
             var renderer=a.Files.Single(f=>f.Name=="rcx8.dll");
@@ -334,7 +341,7 @@ public sealed class ModEngine {
                 if(modular)a.MatchEdition(find);
                 byte[] cfg=modular && stamp[3]=="-"?null:File.ReadAllBytes(find(@"Data\xtreme.cfg"));
                 Require(cfg==null || Assets.Hash(cfg)==stamp[3],"The backed up display settings have changed.");
-                bool tyrePlumes=modular && new System.Version(stamp[0].Substring(4))>=new System.Version(3,2,7);
+                bool tyrePlumes=installedVersion>=new System.Version(3,2,7);
                 a.SetDisplay(File.ReadAllBytes(find("Rally.exe")),cfg,int.Parse(stamp[1]),int.Parse(stamp[2]),controls,tyrePlumes);
             }
             var undo=new List<Assets.FileSpec>();

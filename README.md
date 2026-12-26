@@ -2,9 +2,11 @@
 
 https://www.youtube.com/watch?v=qSLGiRhcS88
 
-**[Download RCX-Mod-Setup.exe](https://github.com/demetreio/Rally-Championship-Xtreme-Mod/releases/download/v3.2.7/RCX-Mod-Setup.exe)** · [Release notes](https://github.com/demetreio/Rally-Championship-Xtreme-Mod/releases/tag/v3.2.7) · [Restore the game](#restore-or-change-upgrades)
+**[Download RCX-Mod-Setup.exe](https://github.com/demetreio/Rally-Championship-Xtreme-Mod/releases/download/v3.3.3/RCX-Mod-Setup.exe)** · [Release notes](https://github.com/demetreio/Rally-Championship-Xtreme-Mod/releases/tag/v3.3.3) · [Restore the game](#restore-or-change-upgrades)
 
 Put **one file** beside `Rally.exe`, open it and choose your upgrades. The installer uses your copy of Rally Championship Xtreme, works offline and saves the originals so you can undo the changes.
+
+**New in v3.3.3** · Dirt builds up on the car, grass sways in the wind and spectators take photos as you pass. Xbox controllers now vibrate during slides and impacts. The original engine sounds play by default.
 
 ## Installation
 
@@ -15,11 +17,11 @@ Use a complete, unmodified Windows copy of **Rally Championship Xtreme**. If you
 - Use 64-bit Windows with .NET Framework 4.8 and a local folder you can write to, such as `D:\Games\RallyExtreme`.
 - Use a landscape primary display of at least 1024 × 720. Before installing, set the desktop to the resolution you want to use in the game.
 - Leave at least **2.6 GB free** on the game drive for all upgrades. The installer shows the space needed for your selection.
-- **Upgrading from an earlier installer?** Close the game and use [Restore original](#restore-or-change-upgrades) before installing v3.2.7. Keep the backup folder until the restore finishes. If you no longer have your old installer, v3.2.7 can restore backups from v3.0 through v3.2.6.
+- **Upgrading from an earlier installer?** Close the game and use [Restore original](#restore-or-change-upgrades) before installing v3.3.3. Keep the backup folder until the restore finishes. If you no longer have your old installer, v3.3.3 can restore backups from v3.0 through v3.2.7.
 
 ### 2. Download the installer and put it beside Rally.exe
 
-Download **[RCX-Mod-Setup.exe](https://github.com/demetreio/Rally-Championship-Xtreme-Mod/releases/download/v3.2.7/RCX-Mod-Setup.exe)** (108.8 MiB). You can also find it under **Releases → v3.2.7 → Assets**. The source code downloads are for developers.
+Download **[RCX-Mod-Setup.exe](https://github.com/demetreio/Rally-Championship-Xtreme-Mod/releases/download/v3.3.3/RCX-Mod-Setup.exe)** (105.4 MiB). You can also find it under **Releases → v3.3.3 → Assets**. The source code downloads are for developers.
 
 Move the EXE into the folder that contains the game's `Rally.exe`. In File Explorer, these items should be together.
 
@@ -39,9 +41,9 @@ You don't need to create a settings file, install development tools or copy any 
 <details>
 <summary>Optional download check</summary>
 
-Open PowerShell in this folder and run `Get-FileHash -LiteralPath .\RCX-Mod-Setup.exe -Algorithm SHA256`. The v3.2.7 installer should match the following value, ignoring letter case.
+Open PowerShell in this folder and run `Get-FileHash -LiteralPath .\RCX-Mod-Setup.exe -Algorithm SHA256`. The v3.3.3 installer should match the following value, ignoring letter case.
 
-`442aef0c51aa20c7ce7e2c46da3ead4061d39fbb5a71f7f96cc3d1517ddc3a69`
+`aaaa2c6929f8da511a64676fe7cf7260a57207a018f17c87b0def6a3b161c513`
 
 </details>
 
@@ -49,7 +51,7 @@ Open PowerShell in this folder and run `Get-FileHash -LiteralPath .\RCX-Mod-Setu
 
 Double-click **RCX-Mod-Setup.exe**. Check the **Game folder** shown at the top. Setup also recognizes a single game folder one level below it. If the path is missing or wrong, click **Browse…** and select `Rally.exe`, or drop the game folder onto the window.
 
-Every install includes support for your display resolution, centered 4:3 menus, corrected race gauges, a larger centered pause menu and an automatic backup. On the updated edition, tyres also kick up larger, longer-lasting clouds of dust and snow at speed. Clear all the boxes for just those changes. **Reset choices** brings back the recommended selection. **Georgian Rally** is off by default. This example shows it switched on.
+Every install includes support for your display resolution, centered 4:3 menus, corrected race gauges, a larger centered pause menu and an automatic backup. On the updated edition, tyres also kick up larger, longer-lasting clouds of dust and snow at speed. Dirt builds up on both standard and HD car textures. Clear the boxes to skip the optional upgrades. **Reset choices** brings back the recommended selection. **Georgian Rally** is off by default. This example shows it switched on.
 
 ![Updated edition with all six optional upgrades selected and the Install mod button at the bottom right](docs/images/options.png)
 
@@ -57,9 +59,9 @@ Every install includes support for your display resolution, centered 4:3 menus, 
 | --- | --- |
 | **4K launcher** | A second launcher that renders at 3840 × 2160 and scales the 16:9 picture to fit your display. <br/>![RCX-20261226-075519-532-1920x1080-00.png](docs/images/RCX-20261226-075519-532-1920x1080-00.png)<br/>![RCX-20261226-074645-299-3440x1440-00.png](docs/images/RCX-20261226-074645-299-3440x1440-00.png)|
 | **HD car textures** | Updated paint, details and finishes across 56 car archives. <br/>![RCX-20261226-074702-601-3440x1440-00.png](docs/images/RCX-20261226-074702-601-3440x1440-00.png)|
-| **Stage scenery** | Updated roads, grass, leaf cover, trees, roadside objects and distant scenery on the 24 original stages. <br/>![RCX-20261226-075531-390-1920x1080-00.png](docs/images/RCX-20261226-075531-390-1920x1080-00.png)![RCX-20261226-075049-042-3440x1440-00.png](docs/images/RCX-20261226-075049-042-3440x1440-00.png)|
+| **Stage scenery** | Updated roads, grass, leaf cover, trees, roadside objects and distant scenery on the 24 original stages. New planting rules keep more beaches and farmland clear. Includes animated spectators and occasional camera flashes. <br/>![RCX-20261226-075531-390-1920x1080-00.png](docs/images/RCX-20261226-075531-390-1920x1080-00.png)![RCX-20261226-075049-042-3440x1440-00.png](docs/images/RCX-20261226-075049-042-3440x1440-00.png)|
 | **Solid tree trunks** | The extra trees on the original stages stop the car. Requires **Stage scenery**. Leave this off for decorative trees. |
-| **Xbox and keyboard** | Analog steering and triggers, plus configurable driving controls. Requires the updated edition. |
+| **Xbox and keyboard** | Analog steering and triggers, adjustable vibration and configurable driving controls. Requires the updated edition. |
 | **Georgian Rally** | Adds [Sabaduri Forest and Turtle Lake Uphill](#georgian-rally) as separate timed stages with solid trees. Works independently of **Stage scenery**. Requires the updated edition. <br/>![RCX-20261226-074726-653-3440x1440-00.png](docs/images/RCX-20261226-074726-653-3440x1440-00.png)![RCX-20261226-074735-857-3440x1440-00.png](docs/images/RCX-20261226-074735-857-3440x1440-00.png)|
 
 **Original edition** users can choose the four graphics options. Setup disables the two options that depend on the updated launcher. See [supported game versions](#supported-game-versions) if your copy looks different.
@@ -81,6 +83,19 @@ Reopen **RCX-Mod-Setup.exe** any time to see the installed upgrades, start the g
 - **Play ultrawide** runs `Rally.exe` at the saved game resolution, such as 3440 × 1440 or 5120 × 1440. For standard aspect ratios the button says **Play**. The resolution appears below the label.
 - **Play in 4K** runs `Rally4K.exe`. On an ultrawide screen, blank bars at the sides keep the 16:9 picture in proportion. Both modes center the menus.
 - **Georgian Rally** adds two courses under **Single Stage → Georgia** on the updated edition.
+
+### Scenery and effects
+
+Press **F8** during a stage to switch the new lighting on or off for that session. To turn off individual effects, close the game and edit the existing settings under `[Interface]` in `Data\RCX-Graphics.ini`. Save the file and start the game again.
+
+| To turn off | Set this value |
+| --- | --- |
+| Camera flashes while keeping the crowd | `CameraFlashes=0` |
+| Extra spectators and their flashes | `Spectators=0` |
+| Wind in grass, shrubs and trees | `VegetationWind=0` |
+| Dust, mud and snow on the car | `CarDirt=0` |
+
+To keep the original engine audio, leave `Exhaust=0` and `Turbo=0` under `[Sound]`.
 
 ## Georgian Rally
 
@@ -105,9 +120,12 @@ If you installed **Xbox and keyboard**, close the game and open **Controls…** 
 
 1. Choose a controller input from a dropdown, or click a keyboard key and press its replacement. Press **Esc** to cancel. Assigning an input twice swaps the two actions.
 2. Select **Unbound** or click **×** to clear an assignment. Editing a key enables **Use custom keyboard bindings**. Turn it off to use the game's existing keyboard layout.
-3. Adjust the stick deadzone, trigger threshold or sensitivity if needed. Click **Save controls** and launch the game. Both launchers use `Data\RCX-Controls.ini`.
+3. Adjust the stick deadzone, trigger threshold and sensitivity. **Rumble** defaults to **75%**. Set it to **0%** to turn off vibration.
+4. Click **Save controls** and launch the game. Both launchers use `Data\RCX-Controls.ini`.
 
-In menus, move the pointer with the left stick, use **A** to click, **B** to go back, the D-pad to move and **Menu** to confirm. These shortcuts stay fixed. For a legacy DirectInput wheel, turn off **Enable Xbox controller** and keep the original keyboard layout.
+In the pause menu, move the highlight with the **D-pad** and press **A** to confirm.
+
+In the main menus, move the pointer with the left stick, use **A** to click, **B** to go back, the D-pad to move and **Menu** to confirm. These shortcuts stay fixed. For a legacy DirectInput wheel, turn off **Enable Xbox controller** and keep the original keyboard layout.
 
 ### Post-stage replays
 

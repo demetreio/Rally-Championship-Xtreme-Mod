@@ -1,5 +1,6 @@
 #ifndef RCX_BLADES_H
 #define RCX_BLADES_H
+#include "wind.h"
 // Ten tufts, each with up to 12 blades. Two per tuft gain an articulated
 // middle section close up, adding two triangles each. No per-frame allocation.
 #define BLADE_MAX (10 * (12 + 2 * 2) * 3)
@@ -21,7 +22,8 @@ static DWORD bladeColor(DWORD c,float gain,float straw){
 // A footprint in the stage's Y-down coordinate system. The signed gradients
 // follow the ground plane. The radius is limited by the nearest safe edge.
 typedef struct {signed char dx,dz; BYTE radius,reserved;} Footprint;
-static int blades(Seed *out,Seed p,DWORD id,float distance,BOOL dry,float gain,Footprint foot){
+static int windBlades(Seed *out,Seed p,DWORD id,float distance,BOOL dry,float gain,
+                      Footprint foot,const Wind *breeze){
     if(distance>=64.f)return 0;
     Seed *begin=out;
     DWORD state=(id*3266489917u)^0x4a2d9fe1u;
@@ -32,6 +34,9 @@ static int blades(Seed *out,Seed p,DWORD id,float distance,BOOL dry,float gain,F
     float fade=bladeSat((64.f-distance)/14.f);
     float h=(.155f+.145f*bladeUnit(&state))*fade*(dry?.81f:1.f);
     float wind=.085f+.12f*bladeUnit(&state);
+    p.color=windGrassColor(p.color,breeze,p.x,p.z);
+    Gust gust=windAt(breeze,p.x,p.z,angle,bladeSat((48.f-distance)/22.f));
+    wind+=.27f*gust.dx;
     float warm=dry?.59f:.10f*bladeUnit(&state);
     float bend=bladeSat((8.f-distance)*.25f);
     float rootTone=.51f*gain;
@@ -70,7 +75,7 @@ static int blades(Seed *out,Seed p,DWORD id,float distance,BOOL dry,float gain,F
             float width=scale*(.78f+.48f*bladeUnit(&s))*weight;
             float rise=tall*(.63f+.48f*bladeUnit(&s))*weight;
             float lean=rise*(.19f+.54f*bladeUnit(&s));
-            float dx=xx*lean+wind*rise,dz=zz*lean;
+            float dx=xx*lean+wind*rise,dz=zz*lean+.27f*gust.dz*rise;
             float wx=zz*width,wz=-xx*width;
             float tone=gain*shade*(1.15f+.45f*bladeUnit(&s));
             float gold=straw+.26f*bladeUnit(&s);
@@ -96,5 +101,9 @@ static int blades(Seed *out,Seed p,DWORD id,float distance,BOOL dry,float gain,F
         v= .6754903f*q-.7373689f*v;
     }
     return (int)(out-begin);
+}
+// Retain the stationary geometry entry for the standalone blade test.
+static int blades(Seed *out,Seed p,DWORD id,float distance,BOOL dry,float gain,Footprint foot){
+    return windBlades(out,p,id,distance,dry,gain,foot,(const Wind*)0);
 }
 #endif

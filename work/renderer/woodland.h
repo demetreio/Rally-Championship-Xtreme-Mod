@@ -1,12 +1,17 @@
 // Decorative stage geometry. All transforms are in RCX world space (Y down).
 // Keep resources on the device, with only the instance list changing at load.
+#include "wind_scrub.h"
 enum { WOOD_TYPES=12, WOOD_BUFFER=24576, WOOD_MAX_ITEM=144 };
 typedef struct {float x,y,z,width,height,angle; DWORD tint,kind;} Plant;
+static DWORD windPlantShade(Plant,unsigned);
 typedef struct {float x,y,z; DWORD tint;float u,v;} WoodVertex;
 typedef struct {
     BOOL enabled,attempted;
+    Wind wind;
     DWORD count;
-    Plant *items;
+    Plant *items,*casters;
+    DWORD casterCount;
+    float sunlight,sunX,sunZ;
     WoodVertex *vertices;
     IDirect3DTexture8 *textures[WOOD_TYPES];
 } Woodland;
@@ -14,14 +19,16 @@ static BOOL beginGrass(IDirect3DDevice8 *,DWORD *,IDirect3DVertexBuffer8 **,UINT
 
 static void closeWoods(Woodland *s){
     for(int k=0;k<WOOD_TYPES;k++)FREECOM(s->textures[k]);
-    free(s->items);free(s->vertices);
-    s->items=NULL;s->vertices=NULL;s->count=0;
+    free(s->items);free(s->casters);free(s->vertices);
+    s->items=s->casters=NULL;s->vertices=NULL;s->count=s->casterCount=0;
 }
 static int woodOrder(const void *a,const void *b){
     return (int)((const Plant*)a)->kind-(int)((const Plant*)b)->kind;
 }
 static void openWoods(Woodland *s,int course){
-    free(s->items);s->items=NULL;s->count=0;
+    s->wind.still=GetPrivateProfileIntA("Interface","VegetationWind",1,".\\RCX-Graphics.ini")==0;
+    free(s->items);free(s->casters);
+    s->items=s->casters=NULL;s->count=s->casterCount=0;
     char name[64];snprintf(name,sizeof(name),"RCX-Grass\\%02d.woods",course);
     FILE *f=fopen(name,"rb");
     if(!f)return;
@@ -29,6 +36,11 @@ static void openWoods(Woodland *s,int course){
     if(fread(&n,4,1,f)==1 && n>0 && n<=150000){
         Plant *a=malloc(n*sizeof(Plant));
         if(a && fread(a,sizeof(Plant),n,f)==n){
+#ifdef RCX_GEORGIA
+            // Half of Georgia's canopies belong to the native stage mesh.
+            // Retain their positions too when projecting the shadows.
+            if(course==25 || course==26)s->casters=malloc(n*sizeof(Plant));
+#endif
             for(DWORD i=0;i<n;i++){
                 Plant p=a[i];
                 if(!(fabsf(p.x)<10000 && fabsf(p.z)<10000 && fabsf(p.y)<10000 &&
@@ -37,7 +49,9 @@ static void openWoods(Woodland *s,int course){
                 // Trunks are solid on every stage. Only disable decorative
                 // props, so a car can never hit an invisible tree.
                 if(!s->enabled && p.kind>=6)continue;
+                p.tint=windPlantShade(p,course);
 #ifdef RCX_GEORGIA
+                if(s->casters)s->casters[s->casterCount++]=p;
                 // Both Georgian maps contain every other canopy.
                 if((course==25 || course==26) && p.kind<6 && !(i&1))continue;
 #endif
@@ -101,6 +115,7 @@ static WoodVertex *crown(WoodVertex *v,Plant a,float cs,float sn){
     }
     return v;
 }
+#include "wind_plants.h"
 static WoodVertex *boulder(WoodVertex *v,Plant a,float cs,float sn,DWORD id){
     WoodVertex rim[9],ledge[9],cap[9];
     DWORD seed=id*917261u+41;
@@ -180,16 +195,19 @@ static void drawWoods(Woodland *s,IDirect3DDevice8 *r,const D3DMATRIX *m,const D
     UINT visibleTrees=0,visibleProps=0;
     UINT draws=0,triangles=0;
     HRESULT hr=S_OK;
-    // Sorted runs share materials. The final pass replays just the log run
-    // for the two cut ends. Clip a conservative bounding volume in view space.
-    DWORD first=0,logs=s->count;
-    for(DWORD kind=0;kind<WOOD_TYPES;kind++){
+    // Sorted runs share materials. Repeat the logs for their cut ends
+    // and just the low shrubs for the untextured folded leaves.
+    DWORD first=0,logs=s->count,shrubs=s->count;
+    for(DWORD kind=0;kind<=WOOD_TYPES;kind++){
+        BOOL spikes=kind==WOOD_TYPES;
+        if(kind==7)shrubs=first;
+        if(spikes)first=shrubs;
         if(kind==10)logs=first;
         if(kind==11)first=logs;
         WoodVertex *v=s->vertices;
         BOOL bound=FALSE;
         DWORD match=kind==11?10:kind;
-        while(first<s->count && s->items[first].kind==match){
+        while(first<s->count && (spikes ? s->items[first].kind<9 : s->items[first].kind==match)){
             Plant a=s->items[first++];
             float x=a.x-cx,y=a.y-cy,z=a.z-cz;
             float dd=x*x+y*y+z*z;
@@ -199,20 +217,37 @@ static void drawWoods(Woodland *s,IDirect3DDevice8 *r,const D3DMATRIX *m,const D
             float depth=x*m->_13+(y-h)*m->_23+z*m->_33;
             if(depth< -rad || fabsf((x*m->_11+(y-h)*m->_21+z*m->_31)*p->_11)>depth+2*rad ||
                fabsf((x*m->_12+(y-h)*m->_22+z*m->_32)*p->_22)>depth+2*rad)continue;
+            if(windSpikes(a,s->wind.course)!=spikes)continue;
             if(!bound){
-                hr=CALL(r,SetTexture,0,(IDirect3DBaseTexture8*)s->textures[kind]);
+                hr=CALL(r,SetTexture,0,spikes?NULL:(IDirect3DBaseTexture8*)s->textures[kind]);
                 if(FAILED(hr))goto done;
+                if(spikes){
+                    CALL(r,SetTextureStageState,0,D3DTSS_COLOROP,D3DTOP_SELECTARG2);
+                    CALL(r,SetTextureStageState,0,D3DTSS_ALPHAOP,D3DTOP_SELECTARG2);
+                    CALL(r,SetRenderState,D3DRS_ALPHATESTENABLE,FALSE);
+                }
                 bound=TRUE;
             }
             WoodVertex *startItem=v;
             float cs=cosf(a.angle),sn=sinf(a.angle);
             if(kind<6)visibleTrees++;else if(kind!=11)visibleProps++;
-            if(kind<9)v=crown(v,a,cs,sn);
+            if(kind<9)v=windCrown(v,a,cs,sn,&s->wind,dd);
+            else if(spikes)v=windSpikeMesh(v,a,&s->wind,dd);
             else if(kind==9)v=boulder(v,a,cs,sn,first);
             else v=timber(v,a,cs,sn,kind==11);
+            if(s->sunlight && kind<9){
+                // Sunlit crown edges face the same direction as the stage
+                // light. The trunk stays cooler and darker under the canopy.
+                for(WoodVertex *j=startItem;j<v;j++){
+                    float side=((j->x-a.x)*s->sunX+(j->z-a.z)*s->sunZ)/a.width;
+                    float lift=(a.y-j->y)/a.height;
+                    float exposure=s->sunlight*(.20f*lift-.11f-.21f*side);
+                    j->tint=bladeColor(j->tint,1.f+exposure,max(0.f,exposure)*.82f);
+                }
+            }
             // Thin the alpha-tested silhouette near the draw limit. Trunks
             // stay rooted at full height, including when a replay reverses.
-            if(dd>.68f*range*range){
+            if(!spikes && dd>.68f*range*range){
                 DWORD alpha=(DWORD)(104.f+151.f*bladeSat((1.f-dd/(range*range))/.32f))<<24;
                 for(WoodVertex *j=startItem;j<v;j++)j->tint=(j->tint&0x00ffffff)|alpha;
             }

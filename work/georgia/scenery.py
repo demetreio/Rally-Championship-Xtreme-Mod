@@ -175,6 +175,10 @@ def build(points, triangles, stage=25, sites=None):
                 continue
             occupied[i, j].append((x, z, pad))
             if stage==26:
+                # Reserve the original spacing above. Both the baked forest
+                # and the renderer must consume the same filtered records.
+                if tree and lake.beach(x,y,z):
+                    continue
                 x,yaw=-x,tau*.5-yaw
             woods.extend(PLANT.pack(x, y, z, width, height, yaw, colour, kind))
 

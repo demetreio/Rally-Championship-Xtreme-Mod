@@ -5,6 +5,7 @@
 #define RCX_CONTROLS_H
 #include "pad_menu.h"
 #include "pad_replay.h"
+#include "rumble.h"
 #include <stddef.h>
 
 enum { PAD_LEFT,PAD_RIGHT,PAD_GAS,PAD_BRAKE,PAD_HANDBRAKE,PAD_UP,PAD_DOWN,
@@ -18,7 +19,7 @@ static const struct { const char *name; BYTE action,pad,key; } bindings[PAD_COUN
 };
 typedef struct {
     int enabled,custom,player;
-    float dead,trigger,sensitivity;
+    float dead,trigger,sensitivity,rumble;
     BYTE pad[PAD_COUNT],key[PAD_COUNT];
 } PadConfig;
 
@@ -32,6 +33,7 @@ static void padLoad(PadConfig *c,const char *file){
     c->player=padSetting(file,"Controller","Player",0,0,4);
     c->dead=padSetting(file,"Controller","Deadzone",15,0,50)*.01f;
     c->trigger=padSetting(file,"Controller","Trigger",5,0,50)*.01f;
+    c->rumble=padSetting(file,"Controller","Rumble",75,0,100)*.01f;
     c->sensitivity=padSetting(file,"Controller","Sensitivity",100,50,150)*.01f;
     for(int i=0;i<PAD_COUNT;i++){
         c->pad[i]=(BYTE)padSetting(file,"Pad",bindings[i].name,bindings[i].pad,0,24);
@@ -178,7 +180,7 @@ static void padStep(PadFrame *f,const PadConfig *c,const XINPUT_GAMEPAD *p,BOOL 
     XINPUT_GAMEPAD pad={0};
     if(connected && mode!=PAD_OFF)pad=*p;
     if(f->mode!=mode){
-        if(f->mode!=PAD_OFF || replay)f->inhibit|=pad.wButtons;
+        if(f->mode!=PAD_OFF || replay || paused)f->inhibit|=pad.wButtons;
         // A held pause binding (including a keyboard key or trigger)
         // must not toggle the new mode again on its first tick.
         BYTE heldPause=f->buttons[15]&1;
@@ -189,6 +191,11 @@ static void padStep(PadFrame *f,const PadConfig *c,const XINPUT_GAMEPAD *p,BOOL 
     }
     f->inhibit&=pad.wButtons;
     pad.wButtons&=~f->inhibit;
+    // Focused pause buttons read mapped action 10 (ShiftUp) or Enter.
+    // Reserve A for that press and release, even if bound to Pause while
+    // driving. A mouse click would operate the widget under the pointer.
+    BOOL confirm=paused && (pad.wButtons&XINPUT_GAMEPAD_A);
+    if(confirm)pad.wButtons&=~XINPUT_GAMEPAD_A;
     float v[25];
     padValues(c,&pad,v);
     f->click=padMenu(connected && (mode==PAD_MENU || paused),pad.wButtons,
@@ -210,7 +217,8 @@ static void padStep(PadFrame *f,const PadConfig *c,const XINPUT_GAMEPAD *p,BOOL 
         BOOL held=(keys&(1u<<i))!=0;
         if(race || (paused && i==PAD_PAUSE)){
             if(i>=PAD_HANDBRAKE && v[c->pad[i]]>=.45f)held=TRUE;
-        }else if(paused && i==PAD_DOWN)held=!!(pad.wButtons&XINPUT_GAMEPAD_B);
+        }else if(paused && i==PAD_UP)held=confirm || (!c->custom && held);
+        else if(paused && i==PAD_DOWN)held=!!(pad.wButtons&XINPUT_GAMEPAD_B);
         else if(replay || c->custom || (i!=PAD_UP && i!=PAD_DOWN))held=FALSE;
         padButton(f,id,mapped && held);
         padBind(f,id,mapped && (race || replay || i==PAD_PAUSE || i==PAD_UP || i==PAD_DOWN));
@@ -247,11 +255,15 @@ static void padInit(void){
         padReplayInit(exe);
         HMODULE lib=LoadLibraryExW(L"xinput1_4.dll",NULL,LOAD_LIBRARY_SEARCH_SYSTEM32);
         if(!lib)lib=LoadLibraryExW(L"xinput9_1_0.dll",NULL,LOAD_LIBRARY_SEARCH_SYSTEM32);
-        if(lib)padGetState=(PadGetState)GetProcAddress(lib,"XInputGetState");
+        if(lib){
+            padGetState=(PadGetState)GetProcAddress(lib,"XInputGetState");
+            if(padGetState && padConfig.rumble>0)
+                padSetState=(PadSetState)GetProcAddress(lib,"XInputSetState");
+        }
     }
     padReady=TRUE;
-    trace("Controls: XInput %s, player %d (0 auto), keys %s, deadzone %.0f%%",
-          padGetState?"ready":"off",padConfig.player,padConfig.custom?"custom":"native",100*padConfig.dead);
+    trace("Controls: XInput %s, player %d (0 auto), keys %s, deadzone %.0f%%, rumble %.0f%%",
+          padGetState?"ready":"off",padConfig.player,padConfig.custom?"custom":"native",100*padConfig.dead,padSetState?100*padConfig.rumble:0.f);
 }
 static void padPoll(void){
     if(!padReady)return;
@@ -275,5 +287,6 @@ static void padPoll(void){
     }
     unsigned keys=mode!=PAD_OFF && mode!=PAD_REPLAY && (player || padConfig.custom)?padKeyboard(&padConfig):0;
     padStep(&gamePad,&padConfig,&pad,player!=0,mode,keys,now);
+    padRumble(mode==PAD_RACE?player:0,padConfig.rumble,now);
 }
 #endif

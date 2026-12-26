@@ -39,8 +39,21 @@ done:
     CALL(r,ApplyStateBlock,token);CALL(r,DeleteStateBlock,token);CALL(r,SetViewport,&vp);
     return hr;
 }
+// Compare the same camera and weather without changing the saved profile.
+static void compareLighting(Dev *d){
+    HWND window=GetForegroundWindow();
+    DWORD owner=0;
+    if(window)GetWindowThreadProcessId(window,&owner);
+    BOOL held=owner==GetCurrentProcessId() && !IsIconic(window) && (GetAsyncKeyState(VK_F8)&0x8000);
+    if(held && !d->lightHeld){
+        d->lighting=!d->lighting;
+        trace("Lighting: F8 comparison %s",d->lighting?"on":"off");
+    }
+    d->lightHeld=held;
+}
 static HRESULT WINAPI dev_Present(IDirect3DDevice8 *self,const RECT *src,const RECT *dest,HWND win,const RGNDATA *dirty){
     Dev*d=(Dev*)self;
+    driveFrame(d);
     uiViewport(d,FALSE);
     // The front end sometimes clears white. Mask only the unused menu margins.
     if(d->classicMenu && d->main && d->world<=65 && d->ui>0 && d->rw*3>d->rh*4){
@@ -55,6 +68,11 @@ static HRESULT WINAPI dev_Present(IDirect3DDevice8 *self,const RECT *src,const R
     if((debug && d->frame%500==0 && d->frame<100000)||d->frame==30){
         trace("frame %lu / calls %lu, UI %lu 3D %lu",d->frame,d->calls,d->ui,d->world);
     }
+    if(d->lighting && d->verge && d->verge->frame==d->frame && d->verge->painted &&
+       (d->verge->reports==2 || (debug && d->frame%500==0)))
+        trace("Lighting: %lu sky binds, %lu terrain shadows, %lu haze draws",d->skyDraws,d->shadowDraws,d->hazeDraws);
+    d->skyDraws=d->shadowDraws=d->hazeDraws=0;
+    compareLighting(d);
     d->pause.centerY=0;
     d->frame++;d->calls=d->ui=d->world=0;
     return CALL(d->real,Present,src,dest,win,dirty);

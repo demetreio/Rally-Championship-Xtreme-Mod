@@ -41,7 +41,7 @@ public sealed class ControlsForm : Form, IMessageFilter
     readonly Label status, connection;
     readonly CheckBox controller, customKeys;
     readonly ComboBox player;
-    readonly NumericUpDown deadzone, trigger, sensitivity;
+    readonly NumericUpDown deadzone, trigger, sensitivity, rumble;
     readonly Button save;
     readonly ToolTip hint = new ToolTip();
     readonly Timer poll = new Timer();
@@ -95,15 +95,16 @@ public sealed class ControlsForm : Form, IMessageFilter
         }
 
         Panel settings = Block(560, 86, 256, 288, Color.White);
-        controller = Toggle(settings, "Enable Xbox controller", 12);
-        Caption(settings, "Player", 14, 51, 79, 27, 14, false, Ink);
+        controller = Toggle(settings, "Enable Xbox controller", 7);
+        Caption(settings, "Player", 14, 40, 79, 27, 14, false, Ink);
         player = SelectBox(settings, new[] { "Auto (last used)", "Player 1", "Player 2", "Player 3", "Player 4" },
-                           99, 52, 141, "Controller player");
+                           99, 41, 141, "Controller player");
         controller.CheckedChanged += delegate { UpdateConnection(); };
         player.SelectedIndexChanged += delegate { UpdateConnection(); };
-        deadzone = Percent(settings, "Stick deadzone", "Ignore small stick movements.", 91, 0, 50);
-        trigger = Percent(settings, "Trigger threshold", "Ignore light trigger presses.", 155, 0, 50);
-        sensitivity = Percent(settings, "Sensitivity", "100% is the standard response.", 219, 50, 150);
+        deadzone = Percent(settings, "Stick deadzone", "Ignore small stick movements.", 76, 0, 50);
+        trigger = Percent(settings, "Trigger threshold", "Ignore light trigger presses.", 128, 0, 50);
+        sensitivity = Percent(settings, "Sensitivity", "100% is the standard response.", 180, 50, 150);
+        rumble = Percent(settings, "Rumble", "Set to 0% to turn vibration off.", 232, 0, 100);
 
         Panel keyboardPanel = Block(560, 386, 256, 127, Mint);
         customKeys = Toggle(keyboardPanel, "Use custom keyboard bindings", 8);
@@ -369,7 +370,7 @@ public sealed class ControlsForm : Form, IMessageFilter
     }
     // Preserve comments in recognized settings files. Refuse to overwrite
     // unknown sections, unknown fields, malformed values or changed files.
-    static readonly string[] Fields = { "Enabled","Keyboard","Player","Deadzone","Trigger","Sensitivity" };
+    static readonly string[] Fields = { "Enabled","Keyboard","Player","Deadzone","Trigger","Sensitivity","Rumble" };
     static int ReadValue(Dictionary<string,int> data, string key, int fallback, int low, int high)
     {
         int value;
@@ -421,6 +422,7 @@ public sealed class ControlsForm : Form, IMessageFilter
             deadzone.Value = ReadValue(data,"Controller.Deadzone",15,0,50);
             trigger.Value = ReadValue(data,"Controller.Trigger",5,0,50);
             sensitivity.Value = ReadValue(data,"Controller.Sensitivity",100,50,150);
+            rumble.Value = ReadValue(data,"Controller.Rumble",75,0,100);
             for (int i=0; i<Actions.Length; i++)
             {
                 assigned[i] = ReadValue(data,"Pad."+Actions[i],DefaultPad[i],0,Inputs.Length-1);
@@ -452,7 +454,7 @@ public sealed class ControlsForm : Form, IMessageFilter
                 if (line.TrimStart().StartsWith(";") || line.TrimStart().StartsWith("#"))
                     output.AppendLine(line.TrimEnd('\r'));
         int[] settings = { controller.Checked?1:0, customKeys.Checked?1:0, player.SelectedIndex,
-                           (int)deadzone.Value, (int)trigger.Value, (int)sensitivity.Value };
+                           (int)deadzone.Value, (int)trigger.Value, (int)sensitivity.Value, (int)rumble.Value };
         foreach (string section in Sections)
         {
             int[] values = section=="Controller" ? settings : section=="Pad" ? assigned : keyboard;

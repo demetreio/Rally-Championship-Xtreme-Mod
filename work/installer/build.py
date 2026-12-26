@@ -108,6 +108,8 @@ def pack_scenery(build_dir):
     pending = scratch/'scenery.tmp'
     with zipfile.ZipFile(pending,'w',zipfile.ZIP_DEFLATED,compresslevel=6) as z:
         z.writestr('recipe',plan)
+        for name in ('woodland-3.2.7.tsv','woodland-3.3.0.tsv'):
+            z.writestr(name,(src/name).read_text(encoding='ascii').strip())
         for row in plan.decode('ascii').splitlines():
             if row.startswith('G\t'):
                 _,name,digest = row.split('\t')

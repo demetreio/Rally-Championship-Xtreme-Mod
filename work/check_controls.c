@@ -21,7 +21,7 @@ static DWORD WINAPI readSlot(DWORD index,XINPUT_STATE *state){
 static int setting(const char *group,const char *name,int def,const char *file){
     if(strcmp(file,"custom"))return def;
     static const struct { const char *group,*name; int value; } settings[]={
-        {"Controller","Keyboard",1},{"Controller","Player",3},{"Controller","Sensitivity",150},
+        {"Controller","Rumble",0},{"Controller","Keyboard",1},{"Controller","Player",3},{"Controller","Sensitivity",150},
         {"Controller","Deadzone",51},{"Pad","Handbrake",13},{"Pad","Brake",0},
         {"Pad","ShiftDown",25},{"Keys","Accelerate",'W'},{"Keys","Brake",0},{"Keys","Pause",255}
     };
@@ -39,6 +39,13 @@ static int setting(const char *group,const char *name,int def,const char *file){
 #define GetCurrentProcessId() 1
 #define IsIconic(hwnd) minimized
 #define trace(...) ((void)0)
+// Use the synthetic address space and drive the stall timer deterministically.
+#define RCX_TEST_VEHICLE
+static BOOL vehicleLayout(void){return TRUE;}
+static BOOL vehicleReadable(DWORD a,DWORD bytes){return a>=0x10000 && a<=sizeof(image)-bytes;}
+static BOOL failTimer;
+#define CreateTimerQueueTimer(timer,queue,fn,arg,due,period,flags) (!failTimer && (*(timer)=(HANDLE)1))
+#define DeleteTimerQueueTimer(queue,timer,wait) ((void)0)
 #include "renderer/controls.h"
 
 #define DEVICE(i) (0x6118c0+0x280*(i))
@@ -82,7 +89,7 @@ static void checkSelection(void){
     XINPUT_GAMEPAD p;
     PadConfig c;
     padLoad(&c,"default");
-    CHECK(c.enabled && !c.custom && !c.player && c.key[PAD_GAS]==VK_UP && c.key[PAD_PAUSE]=='P');
+    CHECK(c.enabled && c.rumble==.75f && !c.custom && !c.player && c.key[PAD_GAS]==VK_UP && c.key[PAD_PAUSE]=='P');
     CHECK(!padRead(&list,readSlot,&c,0,&p));
     connected=5;
     slots[2].Gamepad.wButtons=XINPUT_GAMEPAD_B;
@@ -96,7 +103,7 @@ static void checkSelection(void){
     CHECK(padRead(&list,readSlot,&c,1032,&p)==1 && p.bRightTrigger==255);
     CHECK(padRead(&list,readSlot,&c,1048,&p)==1);
     padLoad(&c,"custom");
-    CHECK(c.player==3 && c.custom && c.pad[PAD_DOWN]==13 && c.key[PAD_PAUSE]=='P');
+    CHECK(c.player==3 && c.rumble==0 && c.custom && c.pad[PAD_DOWN]==13 && c.key[PAD_PAUSE]=='P');
     CHECK(padRead(&list,readSlot,&c,1064,&p)==3);
     connected=1;
     CHECK(!padRead(&list,readSlot,&c,1080,&p) && !p.wButtons && !p.bRightTrigger);
@@ -168,8 +175,23 @@ static void checkMenus(void){
     PAUSE=1;
     press(XINPUT_GAMEPAD_START);
     CHECK(gamePad.mode==PAD_PAUSED && !BUTTON(15) && !RAW(0x1c));
-    press(XINPUT_GAMEPAD_A|XINPUT_GAMEPAD_B);
-    CHECK(gamePad.click && MOUSE==0x43 && BUTTON(11)==3 && !RAW(1));
+    press(XINPUT_GAMEPAD_DPAD_DOWN);
+    CHECK(DIR(1)==0x43 && !BUTTON(10));
+    // Confirm the highlighted pause item, regardless of cursor location.
+    press(XINPUT_GAMEPAD_A);
+    CHECK(BOUND(10)==OWN && BUTTON(10)==3 && !DIR(1) && !BUTTON(9));
+    CHECK(!gamePad.click && !MOUSE && !RAW(0x1c) && !BUTTON(15));
+    BUTTON(10)&=~2;
+    press(XINPUT_GAMEPAD_A);
+    CHECK(BUTTON(10)==1 && !MOUSE);
+    press(0);
+    CHECK(!BUTTON(10)); // Native buttons activate on release.
+    NATIVE(10)=1;
+    press(0);
+    CHECK(BUTTON(10)==3);
+    NATIVE(10)=0;
+    press(XINPUT_GAMEPAD_B);
+    CHECK(!BUTTON(10) && BUTTON(11)==3 && !RAW(1));
     press(XINPUT_GAMEPAD_START);
     CHECK(BUTTON(15)==3 && !RAW(0x1c) && !MOUSE);
     PAUSE=0;
@@ -200,6 +222,38 @@ static void checkMenus(void){
     CHECK(!MOUSE);
     RCX_FIELD(DWORD,0x4a8134)=1;
     press(0);
+}
+
+static void checkPauseConfirm(void){
+    // Remapped driving actions cannot steal A from an open pause menu.
+    SCREEN=0x41;
+    padLoad(&padConfig,"custom");
+    padConfig.player=1;
+    padConfig.pad[PAD_PAUSE]=11; // A
+    press(0);
+    press(XINPUT_GAMEPAD_A);
+    CHECK(BUTTON(15)==3 && !BUTTON(10));
+    PAUSE=1;
+    press(XINPUT_GAMEPAD_A);
+    CHECK(!BUTTON(15) && !BUTTON(10) && !MOUSE);
+    press(0);
+    press(XINPUT_GAMEPAD_A);
+    CHECK(BUTTON(10)==3 && !BUTTON(15) && !MOUSE);
+    press(0);
+    CHECK(!BUTTON(10));
+    foreground=2;
+    press(0);
+    foreground=1;
+    press(XINPUT_GAMEPAD_A);
+    CHECK(!BUTTON(10) && !BUTTON(15));
+    press(0);
+    press(XINPUT_GAMEPAD_A);
+    CHECK(BUTTON(10)==3 && !BUTTON(15));
+    PAUSE=0;
+    press(XINPUT_GAMEPAD_A);
+    CHECK(!BUTTON(10) && !BUTTON(15));
+    press(0);
+    padLoad(&padConfig,"default");
 }
 
 static int replayCalls;
@@ -367,13 +421,113 @@ static void checkKeyboard(void){
     CHECK(BOUND(4)==DEVICE(2) && NATIVE(4)==1);
 }
 
+static XINPUT_VIBRATION feedback[4];
+static int motorWrites;
+static DWORD WINAPI writeSlot(DWORD index,XINPUT_VIBRATION *value){
+    CHECK(index<4);
+    motorWrites++;
+    feedback[index]=*value;
+    return (connected&(1u<<index))?ERROR_SUCCESS:ERROR_DEVICE_NOT_CONNECTED;
+}
+static BOOL buzzing(int index){
+    return feedback[index].wLeftMotorSpeed && feedback[index].wRightMotorSpeed;
+}
+static BOOL quiet(int index){
+    return !feedback[index].wLeftMotorSpeed && !feedback[index].wRightMotorSpeed;
+}
+static void checkRumble(void){
+    enum { BODY=0x323000,WHEEL=BODY+0x144+3*0x11c,CAR=0x320000,SPEC=0x325000 };
+    VehicleState car;
+    CHECK(!vehicleRead(&car) && !car.rpm);
+    RCX_FIELD(DWORD,0x61e170)=0x310000;
+    RCX_FIELD(DWORD,0x310004)=0x311000; // AI first, followed by our local car
+    RCX_FIELD(DWORD,0x311000)=0x312000;
+    RCX_FIELD(DWORD,0x312004)=CAR;
+    RCX_FIELD(BYTE,CAR+0x6c)=6;
+    RCX_FIELD(DWORD,CAR+0x20)=BODY;
+    RCX_FIELD(DWORD,BODY+0x630)=SPEC;
+    RCX_FIELD(BYTE,SPEC+0x1c)=0x10;
+    RCX_FIELD(DWORD,SPEC+0x18)=4;
+    RCX_FIELD(float,SPEC+0x298)=7200;
+    RCX_FIELD(float,SPEC+0x29c)=1500;
+    RCX_FIELD(float,BODY+0x5bc)=.75f;
+    RCX_FIELD(float,BODY+0x5d0)=6.283185307f;
+    RCX_FIELD(int,BODY+0x5d8)=4;
+    RCX_FIELD(float,BODY+0x5e4)=.25f;
+    RCX_FIELD(float,BODY+0xac)=.25f;
+    RCX_FIELD(float,BODY+0xd0)=-1;
+    RCX_FIELD(float,WHEEL+0x58)=.3f;
+    CHECK(vehicleRead(&car) && car.speed==25 && !car.slip && car.gear==4);
+    CHECK(car.bank==4 && fabsf(car.soundRpm-5100.f)<.1f);
+    CHECK(fabsf(car.rpm-6000)<.1f && car.turbo && car.throttle==.75f);
+
+    SCREEN=4;
+    connected=1;
+    padLoad(&padConfig,"default");
+    padSetState=writeSlot;
+    frame((XINPUT_GAMEPAD){.bRightTrigger=255,.sThumbLX=32767});
+    CHECK(!motorWrites); // steering input alone never causes vibration
+    RCX_FIELD(float,BODY+0xa4)=.16f;
+    CHECK(vehicleRead(&car) && car.slip==1);
+    failTimer=TRUE;press(0);CHECK(!motorWrites && !motorTimer);
+    failTimer=FALSE;press(0);
+    CHECK(buzzing(0) && motorTimer);
+    WORD first=feedback[0].wLeftMotorSpeed;
+    press(0);
+    CHECK(feedback[0].wLeftMotorSpeed>first);
+    RCX_FIELD(float,BODY+0xa4)=0;
+    RCX_FIELD(float,WHEEL+0x8c)=.18f;
+    CHECK(vehicleRead(&car) && car.slip>.3f && car.slip<.7f);
+    RCX_FIELD(float,WHEEL+0x8c)=0;
+    RCX_FIELD(float,WHEEL+0x3c)=1;
+    RCX_FIELD(float,WHEEL+0x40)=.3f;
+    CHECK(vehicleRead(&car) && car.slip==1);
+    RCX_FIELD(float,WHEEL+0x58)=0;
+    CHECK(vehicleRead(&car) && !car.slip); // spinning mid-air
+    RCX_FIELD(float,WHEEL+0x58)=.3f;
+    RCX_FIELD(float,WHEEL+0x88)=1;
+    for(int i=0;i<20;i++)press(0);
+    CHECK(quiet(0));
+    RCX_FIELD(float,BODY+0x5e4)=.11f;
+    press(0);
+    CHECK(feedback[0].wLeftMotorSpeed>45000 && feedback[0].wRightMotorSpeed<16000);
+
+    PAUSE=1;press(0);CHECK(quiet(0) && !motorTimer);
+    RCX_FIELD(float,WHEEL+0x8c)=.3f;
+    PAUSE=0;press(0);CHECK(buzzing(0));
+    REPLAY=1;REWIND_WIDGET=100;press(0);CHECK(quiet(0));
+    REPLAY=REWIND_WIDGET=0;press(0);CHECK(buzzing(0));
+    foreground=2;press(0);CHECK(quiet(0));
+    foreground=1;press(0);CHECK(buzzing(0));
+    SCREEN=1;press(0);CHECK(quiet(0));
+    SCREEN=0x41;press(0);CHECK(buzzing(0));
+    RCX_FIELD(DWORD,CAR+0x20)=0xffffffff;
+    press(0);CHECK(quiet(0));
+    RCX_FIELD(DWORD,CAR+0x20)=BODY;
+    padConfig.rumble=.25f;press(0);
+    CHECK(buzzing(0) && abs(feedback[0].wLeftMotorSpeed*3-first)<3);
+    ticks+=240;motorTimeout(NULL,TRUE);
+    CHECK(quiet(0));
+    press(0);CHECK(buzzing(0));
+    connected=3;ticks+=1000;padConfig.player=2;
+    press(0);CHECK(quiet(0) && buzzing(1));
+    connected=1;press(0);CHECK(quiet(1));
+    padConfig.player=1;press(0);CHECK(buzzing(0));
+    padConfig.rumble=0;press(0);CHECK(quiet(0));
+    padConfig.rumble=1;press(0);CHECK(buzzing(0));
+    padRumbleStop();CHECK(quiet(0) && !motorTimer);
+    padSetState=NULL;
+}
+
 int main(void){
     devices();
     checkSelection();
     checkDriving();
     checkMenus();
+    checkPauseConfirm();
     checkReplay();
     checkKeyboard();
-    puts("PASS: controller selection, driving, remapping, menu, pause, replay, focus and keyboard-only input");
+    checkRumble();
+    puts("PASS: controller selection, driving, remapping, menu, pause, replay, focus, keyboard-only input, vehicle telemetry and vibration");
     return 0;
 }
