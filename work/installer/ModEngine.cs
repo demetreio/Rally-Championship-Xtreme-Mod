@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Drawing;
 using System.Linq;
 using System.Threading;
 using System.Windows.Forms;
@@ -28,10 +29,30 @@ public sealed class ModEngine {
         Options.Validate(parts);
         return parts;
     }
-    public static Parts Installed(string root){
+    static Size GameResolution(string root, string[] stamp){
+        // The game reads xtreme.cfg at launch. The desktop may have changed since setup.
+        int width, height;
+        try {
+            using(var file=File.OpenRead(Path.Combine(root,@"Data\xtreme.cfg")))
+            using(var reader=new BinaryReader(file)){
+                if(file.Length==88 && reader.ReadInt32()==12){
+                    file.Position=8;
+                    width=reader.ReadInt32();
+                    height=reader.ReadInt32();
+                    if(width>0 && height>0)return new Size(width,height);
+                }
+            }
+        } catch(IOException){} catch(UnauthorizedAccessException){}
+        // Keep restore available if the game settings are missing or locked.
+        if(stamp.Length>=3 && Int32.TryParse(stamp[1],out width) && Int32.TryParse(stamp[2],out height)
+           && width>0 && height>0)return new Size(width,height);
+        return Size.Empty;
+    }
+    public static Parts Installed(string root, out Size resolution){
         string marker=Path.Combine(root,Backup,"Installed.txt");
         string[] stamp=File.ReadAllLines(marker);
         if(stamp.Length==0)throw new InvalidDataException("The backup record is empty.");
+        resolution=GameResolution(root,stamp);
         if(stamp[0]==Modular)return ReadParts(stamp);
         var parts=Parts.Cars|Parts.Stages|Parts.FourK;
         if(IsGeorgia(stamp[0]))parts|=Parts.Georgia;

@@ -1,6 +1,6 @@
 # Rally Championship Xtreme Mod
 
-**[Download RCX-Mod-Setup.exe](https://github.com/demetreio/RCE_mod/releases/download/v3.0.0/RCX-Mod-Setup.exe)** · [Release notes](https://github.com/demetreio/RCE_mod/releases/tag/v3.0.0) · [Restore the game](#restore-or-change-upgrades) · [Build from source](CONTRIBUTING.md)
+**[Download RCX-Mod-Setup.exe](https://github.com/demetreio/Rally-Championship-Xtreme-Mod/releases/download/v3.0.1/RCX-Mod-Setup.exe)** · [Release notes](https://github.com/demetreio/Rally-Championship-Xtreme-Mod/releases/tag/v3.0.1) · [Restore the game](#restore-or-change-upgrades)
 
 Put **one file** beside `Rally.exe`, open it and choose your upgrades. The installer uses your copy of Rally Championship Xtreme, works offline and saves the originals so you can undo the changes.
 
@@ -11,13 +11,14 @@ Put **one file** beside `Rally.exe`, open it and choose your upgrades. The insta
 Use a complete, unmodified Windows copy of **Rally Championship Xtreme**. If you have a ZIP or RAR archive, extract it first. If you have a disc image or the game's own setup program, install the game first. Close the game before you start.
 
 - Use 64-bit Windows with .NET Framework 4.8 and a local folder you can write to, such as `D:\Games\RallyExtreme`.
-- Use a landscape primary display of at least 1024 × 720. Set the desktop resolution you want for native mode before installing.
+- Use a landscape primary display of at least 1024 × 720. Before installing, set the desktop to the resolution you want to use in the game.
 - Leave at least **2.5 GB free** on the game drive for all upgrades. The installer shows the space needed for your selection.
-- If this mod is already installed, [restore the originals](#restore-or-change-upgrades) first. Keep the existing backup in place.
+- **Already using v3.0.0?** Close setup and replace just `RCX-Mod-Setup.exe` with v3.0.1. Open it again to see the new buttons. Your installed upgrades and backup stay in place.
+- To upgrade from an older version or change your options, [restore the originals](#restore-or-change-upgrades) first.
 
 ### 2. Download the installer and put it beside Rally.exe
 
-Sign in to GitHub with access to this private repository. Download **[RCX-Mod-Setup.exe](https://github.com/demetreio/RCE_mod/releases/download/v3.0.0/RCX-Mod-Setup.exe)** (98.8 MiB). You can also find it under **Releases → v3.0.0 → Assets**. The source code downloads are for developers.
+Download **[RCX-Mod-Setup.exe](https://github.com/demetreio/Rally-Championship-Xtreme-Mod/releases/download/v3.0.1/RCX-Mod-Setup.exe)** (98.8 MiB). You can also find it under **Releases → v3.0.1 → Assets**. The source code downloads are for developers.
 
 Move the EXE into the folder that contains the game's `Rally.exe`. In File Explorer, these items should be together.
 
@@ -37,9 +38,9 @@ You don't need to create a settings file, install development tools or copy any 
 <details>
 <summary>Optional download check</summary>
 
-Open PowerShell in this folder and run `Get-FileHash -LiteralPath .\RCX-Mod-Setup.exe -Algorithm SHA256`. The v3.0.0 installer should match the following value, ignoring letter case.
+Open PowerShell in this folder and run `Get-FileHash -LiteralPath .\RCX-Mod-Setup.exe -Algorithm SHA256`. The v3.0.1 installer should match the following value, ignoring letter case.
 
-`1967787771299bf97c6eebf56d52992b2f13d513d4076114bf5240c9f34090ea`
+`03968c7b3f85b51ee760c41a11d1c293bd327f20261ec16a8407fbdd5f7f3f6c`
 
 </details>
 
@@ -47,7 +48,7 @@ Open PowerShell in this folder and run `Get-FileHash -LiteralPath .\RCX-Mod-Setu
 
 Double-click **RCX-Mod-Setup.exe**. Check the **Game folder** shown at the top. Setup also recognizes a single game folder one level below it. If the path is missing or wrong, click **Browse…** and select `Rally.exe`, or drop the game folder onto the window.
 
-Every install includes native resolution, centered 4:3 menus, corrected race gauges and an automatic backup. Clear all the boxes for just those changes. **Reset choices** brings back the recommended selection. **Georgian Rally** is off by default. This example shows it switched on.
+Every install includes support for your display resolution, centered 4:3 menus, corrected race gauges and an automatic backup. Clear all the boxes for just those changes. **Reset choices** brings back the recommended selection. **Georgian Rally** is off by default. This example shows it switched on.
 
 ![Updated edition with all six optional upgrades selected and the Install mod button at the bottom right](docs/images/options.png)
 
@@ -74,9 +75,9 @@ Keep the **RCX Graphics Backup** folder and the installer in the game folder. Se
 
 Reopen **RCX-Mod-Setup.exe** any time to see the installed upgrades, start the game or restore it. Only the buttons for installed features appear.
 
-![Ready to race screen with both launchers, Controls, the installed upgrades and Restore original](docs/images/installed.png)
+![Ready to race screen with Play ultrawide and Play in 4K, Controls, the installed upgrades and Restore original](docs/images/installed.png)
 
-- **Play native** runs `Rally.exe` at the primary display resolution used during installation. Pick this to fill a 3440 × 1440 ultrawide screen during a race.
+- **Play ultrawide** runs `Rally.exe` at the saved game resolution, such as 3440 × 1440 or 5120 × 1440. For standard aspect ratios the button says **Play**. The resolution appears below the label.
 - **Play in 4K** runs `Rally4K.exe`. On an ultrawide screen, blank bars at the sides keep the 16:9 picture in proportion. Both modes center the menus.
 - **Georgian Rally** appears under **Single Stage → Georgia → Stage 1**. You can also press **G** on the stage selection screen. Sabaduri Forest has its own artwork and scoring. All original stages and the championship calendar remain available.
 
@@ -96,7 +97,7 @@ In menus, move the pointer with the left stick, use **A** to click, **B** to go 
 
 1. Close the game and reopen **RCX-Mod-Setup.exe** in the same folder.
 2. Check the folder path, choose **Restore original…** and confirm **Yes**.
-3. Wait for **Original files restored**. To change components or update the mod, choose your new options and click **Install mod** again.
+3. Wait for **Original files restored**. To change components, choose your new options and click **Install mod** again.
 
 Restore puts back the original game files and display settings. If setup created `Data\xtreme.cfg` on a fresh install, restore removes it. Saves, player profiles, replays and your saved controller bindings stay in place.
 
@@ -111,7 +112,6 @@ Restore puts back the original game files and display settings. If setup created
 | Unsupported launcher, archive or settings | Restore earlier mods or select a clean, matching copy. A matching filename or file size alone is insufficient. Keep your saves and backups. |
 | **Recovery needed** after an interruption | Leave `RCX Graphics Backup` intact. Close the game, reopen setup beside it and use **Restore original…** before playing or reinstalling. |
 | Access denied or a locked file | Close the game and other copies of setup. Use a writable local folder with a short path. Keep the entire folder and backup together if moving an existing install. Retry restore with this version. |
-| Download gives a 404 | Sign in to the GitHub account that has access to this private repository and open the [release page](https://github.com/demetreio/RCE_mod/releases/tag/v3.0.0). |
 
 ## Supported game versions
 
@@ -137,6 +137,14 @@ The setup program verifies selected car and stage archives separately. Georgian 
 
 </details>
 
-## Development and credits
+## Credits
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for build instructions, tests and [Georgian Rally data and artwork credits](CONTRIBUTING.md#georgian-rally-sources).
+The mod uses original tree and ground texture sheets created with OpenAI image generation. Both sheets are in `work/woodland/`.
+
+### Georgian Rally sources
+
+The asphalt route follows Sh30 towards Tianeti. The builder smooths the road, blends the nearby terrain into the hills, and generates the trees, roadside details, timing gates and pace notes. The road and scenery are an approximation.
+
+- `work/georgia/sabaduri.geojson` contains the route and source way IDs. Road data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), licensed under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
+- `work/georgia/terrain.csv` and the route elevations use [Mapzen Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), Skadi N41E044. Global SRTM terrain data courtesy of the U.S. Geological Survey. The terrain grid spacing is 40 m.
+- `work/georgia/sabaduri.png` is original artwork made with OpenAI image generation. `RallyArt.cs` prepares the two panels and the event logo. The renderer selects them only for Georgia.

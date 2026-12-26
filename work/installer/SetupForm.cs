@@ -22,7 +22,7 @@ public class SetupForm : Form
     private readonly Button browse, action, close, controlsButton;
     private readonly ProgressBar bar;
     private readonly CheckBox georgia,cars,stages,trees,controls,fourK;
-    private readonly Button nativeButton,uhdButton;
+    private readonly Button gameButton,uhdButton;
     private readonly Label advice,selection,scaleHint;
     private bool classic;
     private readonly Label stagePath;
@@ -85,13 +85,11 @@ public class SetupForm : Form
         };
         DragDrop += DropGame;
 
-        Rectangle screen = Screen.PrimaryScreen.Bounds;
-        string native = screen.Width + " \u00d7 " + screen.Height;
         ready = Block(0, 191, W, 362, Paper);
         Caption(ready, "Choose your upgrades", 27, 5, 490, 34, 21, true, Ink);
         Button reset=MakeButton(ready,"Reset choices",578,5,134,34,false);
         reset.Click+=delegate { Defaults(); };
-        Caption(ready,"Always included   /   Native display, centered menus, corrected HUD and automatic backup",
+        Caption(ready,"Always included   /   Display setup, centered menus, corrected HUD and automatic backup",
                 28,43,684,26,14,false,Muted);
         fourK=Option(0, "4K launcher", "Render at 3840 \u00d7 2160 and scale to fit your screen.");
         cars=Option(1, "HD car textures", "Upgrade the bodywork, detailing and finish across the car collection.");
@@ -110,8 +108,8 @@ public class SetupForm : Form
             try { Program.EditControls(root, this); }
             catch (Exception ex) { Error("Unable to open controls", ex.Message); }
         };
-        nativeButton=PlayButton(28,"Play native",native,"Rally.exe",true);
-        uhdButton=PlayButton(376,"Play in 4K","3840 \u00d7 2160","Rally4K.exe",false);
+        gameButton=PlayButton(28,"Play","Rally.exe",true);
+        uhdButton=PlayButton(376,"Play in 4K"+Environment.NewLine+"3840 \u00d7 2160","Rally4K.exe",false);
         scaleHint=Caption(manage,"",28,154,684,25,14,false,Muted);
         Panel summary=Block(28,190,684,152,Color.White,manage);
         Caption(summary,"INSTALLED UPGRADES",16,10,610,23,13,true,Teal);
@@ -233,9 +231,9 @@ public class SetupForm : Form
             (stages.Checked && trees.Checked?Parts.Trees:0) | (fourK.Checked?Parts.FourK:0) |
             (controls.Checked?Parts.Controls:0) | (georgia.Checked?Parts.Georgia:0);
     }
-    private Button PlayButton(int x,string title,string subtitle,string exe,bool primary)
+    private Button PlayButton(int x,string title,string exe,bool primary)
     {
-        Button b=MakeButton(manage,title+Environment.NewLine+subtitle,x,60,336,86,primary);
+        Button b=MakeButton(manage,title,x,60,336,86,primary);
         b.Font=Face(17,true);
         b.Click+=delegate {
             try {
@@ -247,16 +245,22 @@ public class SetupForm : Form
         };
         return b;
     }
-    private void Summary(Parts p)
+    private void Summary()
     {
+        Size resolution;
+        Parts p=ModEngine.Installed(root,out resolution);
+        bool ultrawide=resolution.Height>0 && resolution.Width>=2L*resolution.Height;
         bool uhd=p.HasFlag(Parts.FourK);
         bool hasControls=p.HasFlag(Parts.Controls) && Program.SupportsControls(root);
         controlsButton.Visible=controlsButton.Enabled=hasControls;
-        nativeButton.Width=P(uhd?336:684);
+        gameButton.Width=P(uhd?336:684);
+        gameButton.Text=ultrawide?"Play ultrawide":"Play";
+        if(!resolution.IsEmpty)
+            gameButton.Text+=Environment.NewLine+resolution.Width+" \u00d7 "+resolution.Height;
         uhdButton.Visible=uhd;
         scaleHint.Text=uhd?"4K uses a 16:9 picture with side bars on ultrawide displays.":
-            "Native mode uses the resolution selected during installation.";
-        var installed=new System.Collections.Generic.List<string>{"Native display and HUD"};
+            "The game uses the resolution saved in its display settings.";
+        var installed=new System.Collections.Generic.List<string>{"Display and HUD"};
         if(uhd)installed.Add("4K");
         if(p.HasFlag(Parts.Cars))installed.Add("HD cars");
         if(p.HasFlag(Parts.Stages))installed.Add("Stage scenery");
@@ -318,7 +322,7 @@ public class SetupForm : Form
                 issue=ModEngine.Inspect(root,out classic);
                 if(issue!=null)mode="incompatible";
             }
-            if(next=="installed")Summary(ModEngine.Installed(root));
+            if(next=="installed")Summary();
         }catch(Exception ex){
             mode="incompatible";
             issue=ex.Message;
