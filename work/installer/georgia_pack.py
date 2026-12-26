@@ -104,7 +104,10 @@ def pack(template_command, original, language_dir, destination, zig):
             # Match ModEngine.ModularManifests to verify older installations on restore.
             for version, resource in (('3.0','legacy'), ('3.1','previous'),
                                       ('3.2','previous32'), ('3.2.1','previous321'),
-                                      ('3.2.2','previous322')):
+                                      ('3.2.2','previous322'), ('3.2.3','previous323'),
+                                      ('3.2.4','previous324'),
+                                      ('3.2.5','previous325'),
+                                      ('3.2.6','previous326')):
                 records = Path(__file__).with_name(f'georgia-{version}.tsv').read_text(encoding='ascii')
                 z.writestr(resource,records.strip())
             z.writestr('manifest','\n'.join(manifest))

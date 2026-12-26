@@ -10,13 +10,16 @@ static int *testField(unsigned address);
 #include "renderer/rcx.c"
 
 static int testScreen=0x51,testCountry=2,testSlot=0;
-static int testTrack,testMenuSlot,testRaceSlot,testMenuCountry;
+static int testTrack,testActiveSlot,testRecordSlot,testMenuCountry;
+static int testFlags[36];
 static int audioReady=1,clickSample=31,clickCount;
 static void __fastcall countClick(DWORD sample,DWORD flags){
     CHECK(sample==(DWORD)clickSample && !flags);
     ++clickCount;
 }
 static int *testField(unsigned address){
+    if(address>=0x4b7154 && address<0x4b7154+60*36 && (address-0x4b7154)%60==0)
+        return &testFlags[(address-0x4b7154)/60];
     switch(address){
         case 0x6824e4:return &audioReady;
         case 0x6b9948:return &clickSample;
@@ -24,8 +27,8 @@ static int *testField(unsigned address){
         case 0x68ce70:return &testCountry;
         case 0x68ce68:return &testSlot;
         case 0x61e9bc:return &testTrack;
-        case 0x68ce74:return &testMenuSlot;
-        case 0x622a0c:return &testRaceSlot;
+        case 0x68ce74:return &testActiveSlot;
+        case 0x622a0c:return &testRecordSlot;
         case 0x622a08:return &testMenuCountry;
         default:fprintf(stderr,"Unexpected menu field %x\n",address);exit(1);
     }
@@ -34,7 +37,7 @@ static int *testField(unsigned address){
 
 static void checkSlot(int expected){
     CHECK(testCountry==2 && testMenuCountry==2 && testTrack==12+expected);
-    CHECK(testSlot==expected && testMenuSlot==expected && testRaceSlot==expected);
+    CHECK(testSlot==expected && testActiveSlot==expected && testRecordSlot==expected);
     CHECK(ge.chosen==expected);
 }
 static void checkSelection(void){
@@ -89,19 +92,90 @@ static void checkSelection(void){
     testCountry=2;
     geRelease();
 }
+static void checkRallyCalendar(void){
+    // Simulate RCX discovering four original archives per rally, plus
+    // both Georgian files at the end of the Scottish bank. Exercise the
+    // Present path without artwork so it cannot depend on the menu.
+    ge.ready=TRUE;
+    for(int id=0;id<36;id++)testFlags[id]=0x52 | (id%6<4 || id==16 || id==17);
+    gePresent(NULL);
+    CHECK(testFlags[16]==0x53 && testFlags[17]==0x53); // unrecognised layout
+    ge.standalone=1;
+    gePresent(NULL);
+    CHECK(testFlags[16]==0x52 && testFlags[17]==0x53); // legacy Sabaduri only
+    ge.standalone=2;
+    for(int scan=0;scan<2;scan++){
+        testFlags[16]|=1;testFlags[17]|=1;
+        gePresent(NULL);
+        for(int country=0;country<6;country++){
+            int next=0;
+            while(next<6 && (testFlags[6*country+next]&1))next++;
+            CHECK(next==4);
+            for(int slot=0;slot<6;slot++)
+                CHECK(testFlags[6*country+slot]==(0x52 | (slot<4)));
+        }
+        // Both explicit selections still use their original record IDs.
+        ge.second=TRUE;
+        geChoose(TRUE,FALSE,FALSE,0,0);checkSlot(4);
+        geChoose(FALSE,FALSE,FALSE,0,0);
+        geChoose(TRUE,FALSE,FALSE,0,0);checkSlot(5);
+        geChoose(FALSE,FALSE,FALSE,0,0);
+        gePresent(NULL);
+        CHECK(!(testFlags[16]&1) && !(testFlags[17]&1));
+    }
+    geSelect(2,0);
+    geRelease();
+    puts("Passed four-stage calendars, archive rescans and explicit Georgian stage selection.");
+}
 static void checkScenery(void){
     DWORD stock=0;
     for(UINT bank=0;bank<6;bank++)for(UINT slot=0;slot<6;slot++){
-        DWORD mask=courseMask(bank,slot,bank*6+slot);
-        CHECK(!courseMask(bank,slot,bank*6+slot+1));
+        DWORD mask=courseMask(bank,slot);
         if(slot<4){
             CHECK(mask && !(mask&stock));
             stock|=mask;
         }else if(bank==2)CHECK(mask==(1u<<(20+slot)));
         else CHECK(!mask);
     }
-    CHECK(stock==0xffffff);
+    CHECK(stock==0xffffff && !courseMask(6,0) && !courseMask(2,6));
     static Verge v;
+    // Rally keeps the selected pair and front-end track while the level
+    // loader advances. These are the file numbers in RCX-Grass, one-based.
+    static const int first[]={5,21,13,9,1,17};
+    for(int country=0;country<6;country++){
+        geSelect(country,0);
+        for(int stage=0;stage<4;stage++){
+            testScreen=0x4a; // between stages
+            CHECK(!racingCourse());
+            testSlot=stage&~1;
+            testActiveSlot=stage;
+            testScreen=4;
+            DWORD expected=1u<<(first[country]+stage-1);
+            v.racing=racingCourse();
+            CHECK(v.racing==expected);
+            v.bound=0; // downsampled or otherwise unrecognised terrain
+            CHECK(terrainBatch(&v,0x242,4) && v.choices==expected);
+            v.bound=0xffffff; // shared by stock stages
+            CHECK(terrainBatch(&v,0x242,4) && v.choices==expected);
+            v.bound=expected;
+            CHECK(terrainBatch(&v,0x242,4) && v.choices==expected);
+            if(stage){
+                v.bound=expected>>1;
+                CHECK(!terrainBatch(&v,0x242,4));
+            }
+            testScreen=0x41;
+            CHECK(racingCourse()==expected);
+        }
+    }
+    testActiveSlot=-1;
+    CHECK(!racingCourse());
+    v.racing=0;v.bound=0x102000;v.choices=(1u<<26)-1;
+    CHECK(!terrainBatch(&v,0x242,8)); // Scottish 2 or Welsh 1
+    v.bound=0x2000;
+    CHECK(terrainBatch(&v,0x242,9) && v.choices==0x2000);
+    geSelect(2,0);
+    testScreen=0x51;
+    puts("Passed four-stage Rally transitions for all six countries and terrain fallback.");
     for(DWORD route=SABADURI;route<=TURTLE_LAKE;route<<=1){
         v.racing=route;v.bound=GEORGIA_MASK;v.choices=0;
         CHECK(terrainBatch(&v,0x142,0) && v.choices==route);
@@ -249,6 +323,7 @@ static DWORD checkDraw(Dev *d,UINT w,UINT h){
 }
 int main(int argc,char **argv){
     checkSelection();
+    checkRallyCalendar();
     checkScenery();
     puts("Passed Georgian tabs, selection sound events, keyboard, launch hotspot, stock selection and course masks.");
     if(argc==2 && !strcmp(argv[1],"--logic"))return 0;

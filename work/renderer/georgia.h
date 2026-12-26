@@ -7,6 +7,7 @@ typedef struct {
     GePlaySample playSample;
     IDirect3DTexture8 *button[5]; // two country states, two stage panels, local pointer
     BOOL ready,enabled,second,down,entering;
+    unsigned standalone; // verified Georgian records, independent of menu artwork
     int chosen; // zero for stock, otherwise the selected local slot (4 or 5)
     IDirect3DTexture8 *poster[2][3];
     DWORD masked,attempted,panels;
@@ -15,9 +16,6 @@ typedef struct {
     float x,y;
 } GeorgianMenu;
 static GeorgianMenu ge;
-#ifndef FIELD
-#define FIELD(address) (*(volatile int*)(uintptr_t)(address))
-#endif
 static void geBeforePointer(Dev*d,int screen);
 #include "georgia_art.h"
 static void geRelease(void){
@@ -51,11 +49,34 @@ static BOOL geButton(IDirect3DDevice8 *r,int i){
     if(!ok)FREECOM(ge.button[i]);
     return ok;
 }
+// The archive scan marks every file it finds as eligible for automatic
+// progression. Records 16 and 17 live directly after Scotland's four stages.
+// Validate the six-slot table layout and only reserve our own records.
+static unsigned geStandaloneCount(const BYTE *exe){
+    if(memcmp(exe+0x59d36,"\x8d\x04\x85\x38\x71\x4b\x00",7) ||
+       memcmp(exe+0x59a58,"\x0f\xbe\x40\x1c\x83\xe0\x01",7) ||
+       memcmp(exe+0xb7c74,"scottish2",10) || memcmp(exe+0xb7c2c,"sabaduri1",10))return 0;
+    return !memcmp(exe+0xb7c20,"turtlelk2",10)?2:1;
+}
+
+static void geSeparateStages(unsigned count){
+    // Bit 0 at offset 28 is shared by Next Stage and the course cycling
+    // routines. Explicit Single Stage loads resolve the ID and filename
+    // directly. Preserve both, plus all other flags, even on a rescan.
+    for(unsigned i=0;i<count;i++){
+        unsigned flags=0x4b7138+60*(16+i)+28;
+        if(FIELD(flags)&1){
+            FIELD(flags)&=~1;
+            trace("Georgian Rally: excluded course %u from automatic progression",16+i);
+        }
+    }
+}
+
 static BOOL geLoad(IDirect3DDevice8 *r){
-    if((uintptr_t)GetModuleHandleA(NULL)!=0x400000 ||
-        memcmp((void*)0x4b7c2c,"sabaduri1",10)!=0 ||
-        memcmp((void*)0x4b7c74,"scottish2",10)!=0 ||
-        GetFileAttributesA("Levels\\sabaduri1.rcx")==INVALID_FILE_ATTRIBUTES)return FALSE;
+    const BYTE *exe=(const BYTE*)GetModuleHandleA(NULL);
+    if((uintptr_t)exe!=0x400000)return FALSE;
+    ge.standalone=geStandaloneCount(exe);
+    if(!ge.standalone || GetFileAttributesA("Levels\\sabaduri1.rcx")==INVALID_FILE_ATTRIBUTES)return FALSE;
     for(int i=0;i<3;++i)if(!geButton(r,i))return FALSE;
     // The stock Single Stage handler plays Click 2 through RCX's own mixer.
     // Only bind it on the known x86 call site and matching playback stub.
@@ -65,7 +86,7 @@ static BOOL geLoad(IDirect3DDevice8 *r){
     geButton(r,4); // Only needed on drivers that convert the cursor texture.
     trace("Georgian Rally: optional course 16 / Sabaduri Forest");
     // Older single-course profiles have neither the new slot nor its card.
-    ge.second=!memcmp((void*)0x4b7c20,"turtlelk2",10) &&
+    ge.second=ge.standalone==2 &&
         GetFileAttributesA("Levels\\turtlelk2.rcx")!=INVALID_FILE_ATTRIBUTES && geButton(r,3);
     if(ge.second)trace("Georgian Rally: optional course 17 / Turtle Lake Uphill");
     return TRUE;
@@ -255,6 +276,7 @@ static void geBeforePointer(Dev*d,int screen){
 }
 static void gePresent(Dev*d){
     if(!ge.ready){ge.ready=TRUE;ge.enabled=geLoad(d->real);}
+    geSeparateStages(ge.standalone);
     if(!ge.enabled)return;
     int screen=FIELD(0x61e9dc), phase=FIELD(0x61e9c4), bank=FIELD(0x68ce70);
     int slot=FIELD(0x68ce68), track=FIELD(0x61e9bc);
@@ -275,4 +297,3 @@ static void gePresent(Dev*d){
     }
     ge.prepared=ge.painted=FALSE;
 }
-#undef FIELD

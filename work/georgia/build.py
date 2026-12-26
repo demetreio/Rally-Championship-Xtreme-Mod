@@ -95,10 +95,14 @@ def launcher(path):
         if with_controls(old)!=raw:
             raise ValueError('Unknown input callback')
         raw=old
+    # Profiles can start from either side of the 3.2.7 tyre plume update.
     norm=bytearray(raw)
+    if norm[0xa1d18:0xa1d1c]==struct.pack('<f',3.6):
+        struct.pack_into('<f',norm,0xa1d18,2.8)
     struct.pack_into('<f',norm,0xa12b0,16/9)
     if sha256(norm).hexdigest()!='f4b6239992137f733aaa93e1aefe0d0821752fd1c5184b6df69e80c25c89ba7d':
         raise ValueError('Build this profile from the supported graphics mod')
+    struct.pack_into('<f',raw,0xa1d18,3.6)
     raw[0xb7c2c:0xb7c36]=courses[25].encode('ascii')+b'\0'
     raw[0xb7c20:0xb7c2a]=courses[26].encode('ascii')+b'\0'
     struct.pack_into('<f',raw,0xb74f8+60+32,2.562)

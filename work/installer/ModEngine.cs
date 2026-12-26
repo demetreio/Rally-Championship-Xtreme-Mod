@@ -21,16 +21,21 @@ public sealed class ModEngine {
         return version==GeorgiaVersion || version==TreesGeorgia || version==LegacyGeorgia;
     }
     const string Modular="RCX 3.0";
-    const string CurrentGeorgia="RCX 3.2.3";
+    const string CurrentVersion="RCX 3.2.7";
     // Keep the installed file list and hashes specific to each release.
-    // Setups without Georgian Rally continue to use the original modular stamp.
+    // Before 3.2.7 non-Georgian setups shared the 3.0 stamp. All new
+    // setups need a version so restore can reproduce both launcher layouts.
     static readonly Dictionary<string,string> ModularManifests=new Dictionary<string,string>{
         {Modular,"legacy"},
         {"RCX 3.1","previous"},
         {"RCX 3.2","previous32"},
         {"RCX 3.2.1","previous321"},
         {"RCX 3.2.2","previous322"},
-        {CurrentGeorgia,"manifest"}
+        {"RCX 3.2.3","previous323"},
+        {"RCX 3.2.4","previous324"},
+        {"RCX 3.2.5","previous325"},
+        {"RCX 3.2.6","previous326"},
+        {CurrentVersion,"manifest"}
     };
     static Parts ReadParts(string[] stamp){
         int value;
@@ -231,14 +236,14 @@ public sealed class ModEngine {
                 @"Data\xtreme.cfg has an unknown format. Keep a copy and select a clean game folder.");
         var size=Screen.PrimaryScreen.Bounds;
         byte[] cfg=File.Exists(settings)?File.ReadAllBytes(settings):null;
-        a.SetDisplay(File.ReadAllBytes(launcher),cfg,size.Width,size.Height,choice.HasFlag(Parts.Controls));
+        a.SetDisplay(File.ReadAllBytes(launcher),cfg,size.Width,size.Height,choice.HasFlag(Parts.Controls),tyrePlumes:true);
         a.MatchEdition(name=>Path.Combine(root,name));
         progress(3,"Verifying the selected game files");
         Originals(a);
         Require(new DriveInfo(Path.GetPathRoot(root)).AvailableFreeSpace>=Options.Megabytes(choice)*1000000L,
                 "Please free at least "+Options.Space(choice)+" on the game drive and try again.");
         string building=Path.Combine(store,"Building.txt"),prepared=Path.Combine(store,"Prepared.txt");
-        string stamp=(a.Georgian?CurrentGeorgia:Modular)+"\n"+size.Width+"\n"+size.Height+"\n"+(cfg==null?"-":Assets.Hash(cfg))+"\n"+
+        string stamp=CurrentVersion+"\n"+size.Width+"\n"+size.Height+"\n"+(cfg==null?"-":Assets.Hash(cfg))+"\n"+
                      a.Files.Single(f=>f.Name=="rcx8.dll").After+"\n"+(int)choice+"\n";
         NewFile(building,System.Text.Encoding.ASCII.GetBytes(stamp));
         try {
@@ -329,7 +334,8 @@ public sealed class ModEngine {
                 if(modular)a.MatchEdition(find);
                 byte[] cfg=modular && stamp[3]=="-"?null:File.ReadAllBytes(find(@"Data\xtreme.cfg"));
                 Require(cfg==null || Assets.Hash(cfg)==stamp[3],"The backed up display settings have changed.");
-                a.SetDisplay(File.ReadAllBytes(find("Rally.exe")),cfg,int.Parse(stamp[1]),int.Parse(stamp[2]),controls);
+                bool tyrePlumes=modular && new System.Version(stamp[0].Substring(4))>=new System.Version(3,2,7);
+                a.SetDisplay(File.ReadAllBytes(find("Rally.exe")),cfg,int.Parse(stamp[1]),int.Parse(stamp[2]),controls,tyrePlumes);
             }
             var undo=new List<Assets.FileSpec>();
             foreach(var f in a.Files){

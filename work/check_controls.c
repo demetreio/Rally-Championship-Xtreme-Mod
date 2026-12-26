@@ -7,7 +7,7 @@
 #include <string.h>
 #define CHECK(expr) do { if(!(expr)){fprintf(stderr,"%s failed at line %d\n",#expr,__LINE__);exit(1);} } while(0)
 
-static BYTE image[0x630000],asyncKeys[256];
+static BYTE image[0x690000],asyncKeys[256];
 static DWORD ticks,foreground=1,connected;
 static BOOL minimized;
 static XINPUT_STATE slots[4];
@@ -202,6 +202,134 @@ static void checkMenus(void){
     press(0);
 }
 
+static int replayCalls;
+#define REPLAY RCX_FIELD(int,0x61e208)
+#define FOCUS RCX_FIELD(DWORD,0x689694)
+#define ACTIVE RCX_FIELD(DWORD,0x66dcac)
+#define REWIND_WIDGET RCX_FIELD(DWORD,0x66dcc8)
+#define STOP_WIDGET RCX_FIELD(DWORD,0x66dcb8)
+#define PAUSE_WIDGET RCX_FIELD(DWORD,0x66dcbc)
+#define PLAY_WIDGET RCX_FIELD(DWORD,0x66dcb4)
+#define FAST_WIDGET RCX_FIELD(DWORD,0x66dcc0)
+static void __fastcall selectReplay(DWORD widget){
+    CHECK(REPLAY==1 && widget!=ACTIVE);
+    FOCUS=widget;
+}
+static void __fastcall activateReplay(DWORD widget,int checked,int notify){
+    CHECK(REPLAY==1 && widget && widget!=ACTIVE && checked==1 && notify==1);
+    replayCalls++;
+    ACTIVE=widget==REWIND_WIDGET?PLAY_WIDGET:widget;
+    if(widget==STOP_WIDGET){
+        REPLAY=2;
+        REWIND_WIDGET=STOP_WIDGET=PAUSE_WIDGET=PLAY_WIDGET=FAST_WIDGET=ACTIVE=0;
+    }
+}
+
+static void checkReplay(void){
+    // End a race with remapped controls and B still held.
+    SCREEN=4;
+    padLoad(&padConfig,"custom");
+    padConfig.player=1;
+    padConfig.pad[PAD_UP]=11;
+    press(0);
+    press(XINPUT_GAMEPAD_B);
+    CHECK(gamePad.mode==PAD_RACE && BUTTON(12));
+    replayFocus=selectReplay;
+    replayCheck=activateReplay;
+    REPLAY=1;
+    press(XINPUT_GAMEPAD_B);
+    CHECK(gamePad.mode==PAD_RACE); // no toolbar
+    REWIND_WIDGET=100;STOP_WIDGET=200;PAUSE_WIDGET=300;PLAY_WIDGET=400;FAST_WIDGET=500;
+    ACTIVE=PAUSE_WIDGET;FOCUS=PLAY_WIDGET;
+    SCREEN=0x41;
+    press(XINPUT_GAMEPAD_B);
+    CHECK(gamePad.mode==PAD_RACE && !replayCalls);
+    SCREEN=4;REPLAY=2;
+    press(XINPUT_GAMEPAD_B);
+    CHECK(gamePad.mode==PAD_RACE && !replayCalls);
+    REPLAY=1;
+    press(XINPUT_GAMEPAD_B);
+    CHECK(gamePad.mode==PAD_REPLAY && !replayCalls && !BUTTON(12) && !RAW(1));
+    frame((XINPUT_GAMEPAD){.bRightTrigger=255,.sThumbLX=-30000,.wButtons=XINPUT_GAMEPAD_X|XINPUT_GAMEPAD_Y});
+    CHECK(!gamePad.axes[0] && !gamePad.axes[16] && !BUTTON(9) && !BUTTON(10) && !BUTTON(11));
+    press(XINPUT_GAMEPAD_A);
+    CHECK(ACTIVE==PLAY_WIDGET && FOCUS==PAUSE_WIDGET && !BUTTON(10) && !MOUSE && !gamePad.click);
+    press(XINPUT_GAMEPAD_A);
+    CHECK(replayCalls==1);
+    press(XINPUT_GAMEPAD_START);
+    CHECK(ACTIVE==PAUSE_WIDGET && FOCUS==PLAY_WIDGET && !BUTTON(15) && !RAW(0x1c));
+    press(0);
+    press(XINPUT_GAMEPAD_START);
+    CHECK(ACTIVE==PLAY_WIDGET && FOCUS==PAUSE_WIDGET);
+    press(XINPUT_GAMEPAD_RIGHT_SHOULDER);
+    CHECK(ACTIVE==FAST_WIDGET && !BUTTON(13));
+    press(XINPUT_GAMEPAD_RIGHT_SHOULDER);
+    CHECK(ACTIVE==FAST_WIDGET);
+    press(0);
+    press(XINPUT_GAMEPAD_RIGHT_SHOULDER);
+    CHECK(ACTIVE==PLAY_WIDGET);
+    press(XINPUT_GAMEPAD_LEFT_SHOULDER);
+    CHECK(ACTIVE==PLAY_WIDGET && !BUTTON(14) && replayCalls==6);
+
+    // DirectInput can report the same hat as XInput. Never skip twice
+    // and don't take an arrow key away from a physical keyboard.
+    DIR(3)=3;
+    press(XINPUT_GAMEPAD_DPAD_RIGHT);
+    CHECK(FOCUS==FAST_WIDGET && DIR(3)==1);
+    press(XINPUT_GAMEPAD_DPAD_RIGHT);
+    CHECK(FOCUS==FAST_WIDGET);
+    DIR(3)=0;
+    press(XINPUT_GAMEPAD_A);
+    CHECK(ACTIVE==FAST_WIDGET && FOCUS==PAUSE_WIDGET);
+    RAW(0xcb)=1;DIR(2)=3;
+    press(XINPUT_GAMEPAD_DPAD_LEFT);
+    CHECK(FOCUS==STOP_WIDGET && DIR(2)==3);
+    RAW(0xcb)=DIR(2)=0;
+    press(0);
+    press(XINPUT_GAMEPAD_DPAD_LEFT|XINPUT_GAMEPAD_A);
+    CHECK(FOCUS==REWIND_WIDGET && ACTIVE==PLAY_WIDGET && replayCalls==8);
+    FOCUS=999; // unrelated overlay
+    press(XINPUT_GAMEPAD_B);
+    CHECK(replayCalls==8 && REPLAY==1);
+    FOCUS=PLAY_WIDGET;
+    PAUSE=1;press(0);
+    CHECK(gamePad.mode==PAD_PAUSED);
+    PAUSE=0;press(0);
+    foreground=2;press(XINPUT_GAMEPAD_B);
+    foreground=1;press(XINPUT_GAMEPAD_B);
+    CHECK(replayCalls==8 && gamePad.mode==PAD_REPLAY);
+    connected=0;press(0);
+    CHECK(gamePad.mode==PAD_RACE && BOUND(10)==OWN); // custom keyboard remains enabled
+    connected=1;ticks+=1100;press(XINPUT_GAMEPAD_B);
+    CHECK(replayCalls==8 && BOUND(10)==OWN);
+    press(0);
+    press(XINPUT_GAMEPAD_B);
+    CHECK(replayCalls==9 && REPLAY==2 && !RAW(1));
+    SCREEN=0x49;
+    press(XINPUT_GAMEPAD_B);
+    CHECK(gamePad.mode==PAD_MENU && !RAW(1));
+    press(0);press(XINPUT_GAMEPAD_B);
+    CHECK(RAW(1)==0x43);
+    REPLAY=0;SCREEN=4;
+    press(0);press(XINPUT_GAMEPAD_A);
+    CHECK(!RAW(1) && gamePad.mode==PAD_RACE && BUTTON(10)==3);
+    // A second finish in the same session starts with a new toolbar.
+    press(0);
+    REPLAY=1;
+    REWIND_WIDGET=101;STOP_WIDGET=201;PAUSE_WIDGET=301;PLAY_WIDGET=401;FAST_WIDGET=501;
+    ACTIVE=PAUSE_WIDGET;FOCUS=PLAY_WIDGET;
+    press(0);
+    press(XINPUT_GAMEPAD_LEFT_SHOULDER);
+    press(0);
+    press(XINPUT_GAMEPAD_LEFT_SHOULDER);
+    CHECK(replayCalls==11 && ACTIVE==PLAY_WIDGET);
+    FOCUS=STOP_WIDGET;
+    press(XINPUT_GAMEPAD_A);
+    CHECK(replayCalls==12 && REPLAY==2);
+    REPLAY=0;
+    press(0);
+}
+
 static void checkKeyboard(void){
     SCREEN=0x41;
     padLoad(&padConfig,"custom");
@@ -244,7 +372,8 @@ int main(void){
     checkSelection();
     checkDriving();
     checkMenus();
+    checkReplay();
     checkKeyboard();
-    puts("PASS: controller selection, driving, remapping, menu, pause, focus and keyboard-only input");
+    puts("PASS: controller selection, driving, remapping, menu, pause, replay, focus and keyboard-only input");
     return 0;
 }

@@ -176,7 +176,7 @@ internal sealed partial class Assets : IDisposable {
         Put(cfg,48,BitConverter.GetBytes(400));
         return cfg;
     }
-    internal void SetDisplay(byte[] original,byte[] config,int width,int height,bool controls=false) {
+    internal void SetDisplay(byte[] original,byte[] config,int width,int height,bool controls,bool tyrePlumes) {
         bool missing=config==null;
         if(missing)config=NewConfig();
         string launcherHash=Hash(original);
@@ -254,6 +254,16 @@ internal sealed partial class Assets : IDisposable {
                         if(f.After!=expected)
                             throw new InvalidDataException("Controller launcher verification failed.");
                     }
+                }
+                if(tyrePlumes){
+                    // The updated game uses this coefficient only for wheel dust
+                    // and powder. Lifetime also sets plume radius. Keep the low
+                    // speed base, emission RNG and shared smoke texture intact.
+                    if(BitConverter.ToSingle(exe,0xa1d18)!=2.8f ||
+                       BitConverter.ToInt32(exe,0x70bfd)!=0x4a1d18)
+                        throw new InvalidDataException("Unknown tyre particle layout.");
+                    Put(exe,0xa1d18,BitConverter.GetBytes(3.6f));
+                    f.After=Hash(exe);
                 }
             }
         }

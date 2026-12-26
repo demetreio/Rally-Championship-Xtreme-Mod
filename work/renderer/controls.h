@@ -4,6 +4,7 @@
 #ifndef RCX_CONTROLS_H
 #define RCX_CONTROLS_H
 #include "pad_menu.h"
+#include "pad_replay.h"
 #include <stddef.h>
 
 enum { PAD_LEFT,PAD_RIGHT,PAD_GAS,PAD_BRAKE,PAD_HANDBRAKE,PAD_UP,PAD_DOWN,
@@ -166,10 +167,10 @@ static void padButton(PadFrame *f,int id,BOOL held){
     else if(!f->buttons[id])f->buttons[id]=3; // held + one consumable press
 }
 
-enum { PAD_OFF,PAD_MENU,PAD_RACE,PAD_PAUSED };
+enum { PAD_OFF,PAD_MENU,PAD_RACE,PAD_PAUSED,PAD_REPLAY };
 static void padStep(PadFrame *f,const PadConfig *c,const XINPUT_GAMEPAD *p,BOOL connected,
                     int mode,unsigned keys,DWORD now){
-    BOOL race=mode==PAD_RACE,paused=mode==PAD_PAUSED;
+    BOOL race=mode==PAD_RACE,paused=mode==PAD_PAUSED,replay=mode==PAD_REPLAY;
     BOOL mapped=mode!=PAD_OFF && (connected || (c->custom && (race || paused)));
     f->device.axes=f->axes;
     f->device.buttons=f->buttons;
@@ -177,7 +178,7 @@ static void padStep(PadFrame *f,const PadConfig *c,const XINPUT_GAMEPAD *p,BOOL 
     XINPUT_GAMEPAD pad={0};
     if(connected && mode!=PAD_OFF)pad=*p;
     if(f->mode!=mode){
-        if(f->mode!=PAD_OFF)f->inhibit|=pad.wButtons;
+        if(f->mode!=PAD_OFF || replay)f->inhibit|=pad.wButtons;
         // A held pause binding (including a keyboard key or trigger)
         // must not toggle the new mode again on its first tick.
         BYTE heldPause=f->buttons[15]&1;
@@ -210,9 +211,15 @@ static void padStep(PadFrame *f,const PadConfig *c,const XINPUT_GAMEPAD *p,BOOL 
         if(race || (paused && i==PAD_PAUSE)){
             if(i>=PAD_HANDBRAKE && v[c->pad[i]]>=.45f)held=TRUE;
         }else if(paused && i==PAD_DOWN)held=!!(pad.wButtons&XINPUT_GAMEPAD_B);
-        else if(c->custom || (i!=PAD_UP && i!=PAD_DOWN))held=FALSE;
+        else if(replay || c->custom || (i!=PAD_UP && i!=PAD_DOWN))held=FALSE;
         padButton(f,id,mapped && held);
-        padBind(f,id,mapped && (race || i==PAD_PAUSE || i==PAD_UP || i==PAD_DOWN));
+        padBind(f,id,mapped && (race || replay || i==PAD_PAUSE || i==PAD_UP || i==PAD_DOWN));
+    }
+    if(replay && connected){
+        // Replay shortcuts are one press per release, independent of
+        // remapped driving controls and the frame rate.
+        f->inhibit|=pad.wButtons;
+        padReplay(p->wButtons,pad.wButtons);
     }
     padBind(f,0,connected && race);
     padBind(f,16,connected && race);
@@ -237,6 +244,7 @@ static void padInit(void){
        memcmp(exe+0xb7c74,"scottish2",10) || memcmp(exe+0xa6116,"CreateRally8@4",14))return;
     padLoad(&padConfig,".\\RCX-Controls.ini");
     if(padConfig.enabled){
+        padReplayInit(exe);
         HMODULE lib=LoadLibraryExW(L"xinput1_4.dll",NULL,LOAD_LIBRARY_SEARCH_SYSTEM32);
         if(!lib)lib=LoadLibraryExW(L"xinput9_1_0.dll",NULL,LOAD_LIBRARY_SEARCH_SYSTEM32);
         if(lib)padGetState=(PadGetState)GetProcAddress(lib,"XInputGetState");
@@ -259,9 +267,13 @@ static void padPoll(void){
     if(mode!=PAD_OFF){
         int previous=padList.player;
         player=padRead(&padList,padGetState,&padConfig,now,&pad);
+        if(player && screen==4 && mode==PAD_RACE && padReplayActive()){
+            mode=PAD_REPLAY;
+            if(player!=previous)gamePad.inhibit|=pad.wButtons;
+        }
         if(player!=previous)trace("Controls: active Xbox player %d (0 disconnected)",player);
     }
-    unsigned keys=mode!=PAD_OFF && (player || padConfig.custom)?padKeyboard(&padConfig):0;
+    unsigned keys=mode!=PAD_OFF && mode!=PAD_REPLAY && (player || padConfig.custom)?padKeyboard(&padConfig):0;
     padStep(&gamePad,&padConfig,&pad,player!=0,mode,keys,now);
 }
 #endif

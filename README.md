@@ -1,6 +1,6 @@
 # Rally Championship Xtreme Mod
 
-**[Download RCX-Mod-Setup.exe](https://github.com/demetreio/Rally-Championship-Xtreme-Mod/releases/download/v3.2.3/RCX-Mod-Setup.exe)** · [Release notes](https://github.com/demetreio/Rally-Championship-Xtreme-Mod/releases/tag/v3.2.3) · [Restore the game](#restore-or-change-upgrades)
+**[Download RCX-Mod-Setup.exe](https://github.com/demetreio/Rally-Championship-Xtreme-Mod/releases/download/v3.2.7/RCX-Mod-Setup.exe)** · [Release notes](https://github.com/demetreio/Rally-Championship-Xtreme-Mod/releases/tag/v3.2.7) · [Restore the game](#restore-or-change-upgrades)
 
 Put **one file** beside `Rally.exe`, open it and choose your upgrades. The installer uses your copy of Rally Championship Xtreme, works offline and saves the originals so you can undo the changes.
 
@@ -13,11 +13,11 @@ Use a complete, unmodified Windows copy of **Rally Championship Xtreme**. If you
 - Use 64-bit Windows with .NET Framework 4.8 and a local folder you can write to, such as `D:\Games\RallyExtreme`.
 - Use a landscape primary display of at least 1024 × 720. Before installing, set the desktop to the resolution you want to use in the game.
 - Leave at least **2.6 GB free** on the game drive for all upgrades. The installer shows the space needed for your selection.
-- **Upgrading from an earlier installer?** Close the game and use [Restore original](#restore-or-change-upgrades) before installing v3.2.3. Keep the backup folder until the restore finishes. If you no longer have your old installer, v3.2.3 can restore backups from v3.0 through v3.2.2.
+- **Upgrading from an earlier installer?** Close the game and use [Restore original](#restore-or-change-upgrades) before installing v3.2.7. Keep the backup folder until the restore finishes. If you no longer have your old installer, v3.2.7 can restore backups from v3.0 through v3.2.6.
 
 ### 2. Download the installer and put it beside Rally.exe
 
-Download **[RCX-Mod-Setup.exe](https://github.com/demetreio/Rally-Championship-Xtreme-Mod/releases/download/v3.2.3/RCX-Mod-Setup.exe)** (108.8 MiB). You can also find it under **Releases → v3.2.3 → Assets**. The source code downloads are for developers.
+Download **[RCX-Mod-Setup.exe](https://github.com/demetreio/Rally-Championship-Xtreme-Mod/releases/download/v3.2.7/RCX-Mod-Setup.exe)** (108.8 MiB). You can also find it under **Releases → v3.2.7 → Assets**. The source code downloads are for developers.
 
 Move the EXE into the folder that contains the game's `Rally.exe`. In File Explorer, these items should be together.
 
@@ -37,9 +37,9 @@ You don't need to create a settings file, install development tools or copy any 
 <details>
 <summary>Optional download check</summary>
 
-Open PowerShell in this folder and run `Get-FileHash -LiteralPath .\RCX-Mod-Setup.exe -Algorithm SHA256`. The v3.2.3 installer should match the following value, ignoring letter case.
+Open PowerShell in this folder and run `Get-FileHash -LiteralPath .\RCX-Mod-Setup.exe -Algorithm SHA256`. The v3.2.7 installer should match the following value, ignoring letter case.
 
-`b22ddb24b61c357eeaaadb5af784acc00ac06be77421ed68ef89aa37e59d8d7b`
+`442aef0c51aa20c7ce7e2c46da3ead4061d39fbb5a71f7f96cc3d1517ddc3a69`
 
 </details>
 
@@ -47,7 +47,7 @@ Open PowerShell in this folder and run `Get-FileHash -LiteralPath .\RCX-Mod-Setu
 
 Double-click **RCX-Mod-Setup.exe**. Check the **Game folder** shown at the top. Setup also recognizes a single game folder one level below it. If the path is missing or wrong, click **Browse…** and select `Rally.exe`, or drop the game folder onto the window.
 
-Every install includes support for your display resolution, centered 4:3 menus, corrected race gauges, a larger centered pause menu and an automatic backup. Clear all the boxes for just those changes. **Reset choices** brings back the recommended selection. **Georgian Rally** is off by default. This example shows it switched on.
+Every install includes support for your display resolution, centered 4:3 menus, corrected race gauges, a larger centered pause menu and an automatic backup. On the updated edition, tyres also kick up larger, longer-lasting clouds of dust and snow at speed. Clear all the boxes for just those changes. **Reset choices** brings back the recommended selection. **Georgian Rally** is off by default. This example shows it switched on.
 
 ![Updated edition with all six optional upgrades selected and the Install mod button at the bottom right](docs/images/options.png)
 
@@ -93,7 +93,7 @@ On Turtle Lake Uphill the three main switchbacks turn right, left, then left. Lo
 
 ![Turtle Lake Uphill selected above the stage details and silver Stage 2 button](docs/images/turtle-lake-menu.png)
 
-All 24 original stages and the championship schedule remain available. Replays recorded on the mirrored v3.1 preview of Turtle Lake may no longer follow the road.
+Georgia is a standalone selection. Each original rally keeps its four stages, and the championship schedule stays unchanged. Replays recorded on the mirrored v3.1 preview of Turtle Lake may no longer follow the road.
 
 ## Configure a controller or keyboard
 
@@ -106,6 +106,17 @@ If you installed **Xbox and keyboard**, close the game and open **Controls…** 
 3. Adjust the stick deadzone, trigger threshold or sensitivity if needed. Click **Save controls** and launch the game. Both launchers use `Data\RCX-Controls.ini`.
 
 In menus, move the pointer with the left stick, use **A** to click, **B** to go back, the D-pad to move and **Menu** to confirm. These shortcuts stay fixed. For a legacy DirectInput wheel, turn off **Enable Xbox controller** and keep the original keyboard layout.
+
+### Post-stage replays
+
+Once the five playback buttons appear, **D-pad left/right** moves the highlight and **A** activates it. The red icon shows the current playback mode. These shortcuts work independently of your driving bindings.
+
+| Xbox button | Replay action |
+| --- | --- |
+| **Menu** | Play or pause |
+| **LB** | Restart the replay |
+| **RB** | Fast-forward at 4× speed. Press again for normal speed. |
+| **B** | Leave the replay and continue to results |
 
 ## Restore or change upgrades
 

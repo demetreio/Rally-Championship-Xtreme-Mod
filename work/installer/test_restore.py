@@ -101,6 +101,9 @@ def check_launcher(path, original, parts, ratio):
         distance: struct.pack('<f', 2000),
         renderer: b'CreateRally8@4\0\0rcx8.dll\0',
     }
+    if not classic:
+        # The updated edition's speed-dependent dust and snow lifetime.
+        changes[0xa1d18] = struct.pack('<f', 3.6)
     if 'controls' in parts:
         changes[0x110d0] = bytes.fromhex('e8 ac 4e 03 00')
         changes[0x45f81] = bytes.fromhex('6a ff ff 15 44 12 4a 00 c3')

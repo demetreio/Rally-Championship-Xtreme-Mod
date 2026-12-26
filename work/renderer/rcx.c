@@ -42,6 +42,9 @@ static void trace(const char *fmt,...){
 #ifdef RCX_GEORGIA
 static IDirect3DBaseTexture8 *geTexture(Dev*,IDirect3DBaseTexture8*);
 #endif
+#ifndef FIELD
+#define FIELD(address) (*(volatile int*)(uintptr_t)(address))
+#endif
 #include "verge.h"
 static void setup(Dev* d,D3DPRESENT_PARAMETERS *pp);
 static void drop(Dev *d);
@@ -61,7 +64,7 @@ __declspec(dllexport) IDirect3D8 * WINAPI CreateRally8(UINT sdk){
     o->iface.lpVtbl=&api_methods;o->real=real;o->refs=1;
     debug=GetFileAttributesA("RCX-Trace.txt")!=INVALID_FILE_ATTRIBUTES;
     if(!logfile)logfile=fopen("RCX-Graphics.log","w");
-    trace("RCX Graphics 3.2.3 / Direct3D device API %u",sdk);
+    trace("RCX Graphics 3.2.7 / Direct3D device API %u",sdk);
 #ifdef RCX_CONTROLS
     padInit();
 #endif
@@ -247,3 +250,4 @@ static HRESULT WINAPI dev_SetTextureStageState(IDirect3DDevice8 *self,DWORD stag
 }
 #include "draw.h"
 #include "present.h"
+#undef FIELD

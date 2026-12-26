@@ -38,7 +38,10 @@ static void initVerge(Dev *d){
             if((uintptr_t)exe==0x400000){
                 IMAGE_NT_HEADERS *pe=(IMAGE_NT_HEADERS*)(exe+((IMAGE_DOS_HEADER*)exe)->e_lfanew);
                 v->gameLayout=pe->OptionalHeader.SizeOfImage>=0x28ce78 &&
-                    !memcmp(exe+0xb7c74,"scottish2",10) && !memcmp(exe+0xa6116,"CreateRally8@4",14);
+                    !memcmp(exe+0xb7c74,"scottish2",10) && !memcmp(exe+0xa6116,"CreateRally8@4",14) &&
+                    // Verify the race controller and the two fields used by the level loader.
+                    !memcmp(exe+0x53150,"\xb8\x20\xce\x68\x00\xc3",6) &&
+                    !memcmp(exe+0x651d4,"\x8b\x50\x54\x8b\x48\x50",6);
             }
             v->grass=grass;
             v->woods.enabled=forest;
@@ -155,22 +158,22 @@ static BOOL beginGrass(IDirect3DDevice8 *r,DWORD *token,IDirect3DVertexBuffer8 *
     return TRUE;
 }
 // Six slots per country, in a different order from the scenery files.
-// Use this only in a race on the supported build when the active course
-// agrees with both selection fields. The normal texture lookup remains
-// available in replays and for other menu states.
 enum { SABADURI=1u<<24, TURTLE_LAKE=1u<<25, GEORGIA_MASK=SABADURI|TURTLE_LAKE };
-static DWORD courseMask(UINT country,UINT slot,UINT track){
+static DWORD courseMask(UINT country,UINT slot){
     static const UINT base[]={4,20,12,8,0,16};
-    if(country>=6 || slot>=6 || track!=country*6+slot)return 0;
+    if(country>=6 || slot>=6)return 0;
 #ifdef RCX_GEORGIA
     if(country==2 && slot>=4)return slot==4?SABADURI:TURTLE_LAKE;
 #endif
     return slot<4?1u<<(base[country]+slot):0;
 }
 static DWORD racingCourse(void){
-    if(*(volatile int*)0x61e9dc!=4)return 0;
-    UINT country=*(volatile UINT*)0x68ce70,slot=*(volatile UINT*)0x68ce68;
-    DWORD mask=courseMask(country,slot,*(volatile UINT*)0x61e9bc);
+    int screen=FIELD(0x61e9dc);
+    if(screen!=4 && screen!=0x41)return 0;
+    // The level loader uses controller +0x50 (country) and +0x54 (active
+    // stage). In Rally, +0x48 can still point at the first stage of a pair
+    // and the front-end track ID need not advance at all.
+    DWORD mask=courseMask(FIELD(0x68ce70),FIELD(0x68ce74));
     if(mask==SABADURI && memcmp((void*)0x4b7c2c,"sabaduri1",10))return 0;
     if(mask==TURTLE_LAKE && memcmp((void*)0x4b7c20,"turtlelk2",10))return 0;
     return mask;
@@ -182,6 +185,9 @@ static BOOL terrainBatch(Verge *v,DWORD fvf,DWORD world){
     // road/ground tile there, never over the vehicle's world transform.
     DWORD route=v->bound&GEORGIA_MASK;
     if(fvf!=0x242 && !(route && fvf==0x142))return FALSE;
+    // Do not paint the outgoing course over an incoming terrain batch.
+    // Unknown or shared tiles still work with the active level slot.
+    if(v->racing && v->bound && !(v->racing&v->bound))return FALSE;
     BOOL terrain=v->racing && world>=4 && fvf==0x242;
     if(terrain)v->choices=v->racing;
     else if(route)v->choices=v->racing?v->racing&route:route;
