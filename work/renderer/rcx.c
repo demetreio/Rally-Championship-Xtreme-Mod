@@ -34,10 +34,11 @@ static void trace(const char *fmt,...){
     va_list ap;va_start(ap,fmt);vfprintf(logfile,fmt,ap);va_end(ap);
     fputc('\n',logfile);fflush(logfile);
 }
+#ifdef RCX_CONTROLS
+#include "controls.h"
+#endif
 #ifdef RCX_GEORGIA
-static BOOL geRacing;
-#else
-#define geRacing FALSE
+static IDirect3DBaseTexture8 *geTexture(Dev*,IDirect3DBaseTexture8*);
 #endif
 #include "verge.h"
 static void setup(Dev* d,D3DPRESENT_PARAMETERS *pp);
@@ -46,6 +47,11 @@ static void drop(Dev *d);
 static void geRelease(void);
 #endif
 __declspec(dllexport) IDirect3D8 * WINAPI CreateRally8(UINT sdk){
+#ifdef RCX_CONTROLS
+    // The launcher shares its existing RCX entry point with the input
+    // callback. The game uses SDK 120 and the mod reserves -1 for a poll.
+    if(sdk==UINT_MAX){padPoll();return NULL;}
+#endif
     IDirect3D8 *real=Direct3DCreate8(sdk);
     if(!real)return NULL;
     Api *o=calloc(1,sizeof(Api));
@@ -53,7 +59,10 @@ __declspec(dllexport) IDirect3D8 * WINAPI CreateRally8(UINT sdk){
     o->iface.lpVtbl=&api_methods;o->real=real;o->refs=1;
     debug=GetFileAttributesA("RCX-Trace.txt")!=INVALID_FILE_ATTRIBUTES;
     if(!logfile)logfile=fopen("RCX-Graphics.log","w");
-    trace("RCX Graphics 2.4 / Direct3D device API %u",sdk);
+    trace("RCX Graphics 3.0.0 / Direct3D device API %u",sdk);
+#ifdef RCX_CONTROLS
+    padInit();
+#endif
     return &o->iface;
 }
 static ULONG WINAPI api_AddRef(IDirect3D8 *self){return InterlockedIncrement(&((Api*)self)->refs);}

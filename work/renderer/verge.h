@@ -5,8 +5,8 @@ typedef struct {DWORD hash,mask;} Tile;
 enum { CELL_COUNT=65536, BLADE_VERTS=60000 };
 #include "woodland.h"
 typedef struct Verge {
-    DWORD total,course,frame,choices,bound,reports,attempts;
-    BOOL painted,grass;
+    DWORD total,course,frame,choices,bound,reports,attempts,racing;
+    BOOL painted,grass,gameLayout;
     Woodland woods;
     Tile *map;
     DWORD *next;
@@ -26,13 +26,20 @@ static void releaseVerge(Dev *d){
 static void initVerge(Dev *d){
     BOOL grass=GetPrivateProfileIntA("Interface","Grass3D",1,".\\RCX-Graphics.ini")!=0;
     BOOL forest=GetPrivateProfileIntA("Interface","Woodland",1,".\\RCX-Graphics.ini")!=0;
-    if(!grass && !forest)return;
+    // Load the course table even if grass and decorative props are off.
+    // The independently rendered trees now have physical collision faces.
     FILE *f=fopen("RCX-Grass\\stages.bin","rb");
     if(!f)return;
     DWORD header[2];
     if(fread(header,sizeof(DWORD),2,f)==2 && header[0]==0x31584352 && header[1] && header[1]<16384){
         Verge *v=d->verge=calloc(1,sizeof(Verge));
         if(v){
+            BYTE *exe=(BYTE*)GetModuleHandleA(NULL);
+            if((uintptr_t)exe==0x400000){
+                IMAGE_NT_HEADERS *pe=(IMAGE_NT_HEADERS*)(exe+((IMAGE_DOS_HEADER*)exe)->e_lfanew);
+                v->gameLayout=pe->OptionalHeader.SizeOfImage>=0x28ce78 &&
+                    !memcmp(exe+0xb7c74,"scottish2",10) && !memcmp(exe+0xa6116,"CreateRally8@4",14);
+            }
             v->grass=grass;
             v->woods.enabled=forest;
             v->frame=0xffffffff;
@@ -79,6 +86,9 @@ static DWORD courseTile(Verge *v,IDirect3DBaseTexture8 *base){
 }
 static HRESULT WINAPI dev_SetTexture(IDirect3DDevice8 *self,DWORD stage,IDirect3DBaseTexture8 *texture){
     Dev *d=(Dev*)self;
+#ifdef RCX_GEORGIA
+    if(stage==0)texture=geTexture(d,texture);
+#endif
     HRESULT hr=CALL(d->real,SetTexture,stage,texture);
     if(SUCCEEDED(hr) && d->verge && stage==0)
         d->verge->bound=courseTile(d->verge,texture);
@@ -144,22 +154,39 @@ static BOOL beginGrass(IDirect3DDevice8 *r,DWORD *token,IDirect3DVertexBuffer8 *
     CALL(r,SetRenderState,D3DRS_SHADEMODE,D3DSHADE_GOURAUD);
     return TRUE;
 }
+// Six slots per country, in a different order from the scenery files.
+// Use this only in a race on the supported build when the active course
+// agrees with both selection fields. The normal texture lookup remains
+// available in replays and for other menu states.
+static DWORD racingCourse(void){
+    static const UINT base[]={4,20,12,8,0,16};
+    if(*(volatile int*)0x61e9dc!=4)return 0;
+    UINT country=*(volatile UINT*)0x68ce70,slot=*(volatile UINT*)0x68ce68;
+    if(country>=6 || *(volatile UINT*)0x61e9bc!=country*6+slot)return 0;
+#ifdef RCX_GEORGIA
+    if(country==2 && slot==4 && !memcmp((void*)0x4b7c2c,"sabaduri1",10))return 1u<<24;
+#endif
+    return slot<4?1u<<(base[country]+slot):0;
+}
 static void drawVerge(Dev *d){
     Verge *v=d->verge;
     if(v->frame!=d->frame){
         v->painted=FALSE;v->frame=d->frame;v->choices=0x1ffffff;
+        v->racing=v->gameLayout?racingCourse():0;
     }
-    if(v->painted || (!v->bound && !geRacing))return;
+    if(v->painted || (!v->bound && !v->racing))return;
     IDirect3DDevice8 *r=d->real;
     DWORD fvf;
     if(FAILED(CALL(r,GetVertexShader,&fvf)))return;
     // The new road batches have only one UV set. The optional profile can
     // also identify this course when the game downsamples the terrain.
-    BOOL sabaduri=v->bound==(1u<<24) || (geRacing && fvf==0x242 && d->world>=4);
+    BOOL terrain=v->racing && fvf==0x242 && d->world>=4;
+    BOOL sabaduri=v->bound==(1u<<24) || (terrain && v->racing==(1u<<24));
     if(fvf!=0x242 && !(sabaduri && fvf==0x142))return;
-    if(sabaduri)v->choices=1u<<24;
+    if(terrain)v->choices=v->racing;
+    else if(sabaduri)v->choices=1u<<24;
     else v->choices &= v->bound;
-    if(!v->choices || (v->choices&(v->choices-1)) || (!sabaduri && d->world<8))return;
+    if(!v->choices || (v->choices&(v->choices-1)) || (!sabaduri && !terrain && d->world<8))return;
     D3DMATRIX m,w,p;
     if(FAILED(CALL(r,GetTransform,D3DTS_VIEW,&m)) || FAILED(CALL(r,GetTransform,D3DTS_WORLD,&w)) ||
        FAILED(CALL(r,GetTransform,D3DTS_PROJECTION,&p)) || fabsf(p._34)<.5f)return;

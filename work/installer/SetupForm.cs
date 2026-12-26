@@ -15,13 +15,16 @@ public class SetupForm : Form
     private static readonly Color Teal = Color.FromArgb(0, 100, 97);
     private static readonly Color Orange = Color.FromArgb(255, 158, 70);
     private static readonly Color Edge = Color.FromArgb(196, 203, 202);
-    private const int W = 658, H = 514;
+    private const int W = 740, H = 632;
     private readonly float scale;
     private readonly Label location, state, foot, task, percentage;
     private readonly Panel ready, manage, recovery, working;
-    private readonly Button browse, action, close;
+    private readonly Button browse, action, close, controlsButton;
     private readonly ProgressBar bar;
-    private readonly CheckBox georgia;
+    private readonly CheckBox georgia,cars,stages,trees,controls,fourK;
+    private readonly Button nativeButton,uhdButton;
+    private readonly Label advice,selection,scaleHint;
+    private bool classic;
     private readonly Label stagePath;
     private readonly BackgroundWorker worker = new BackgroundWorker();
     private readonly ToolTip hint = new ToolTip();
@@ -31,12 +34,13 @@ public class SetupForm : Form
     private sealed class SetupRequest
     {
         public string Folder;
-        public bool Restore, Georgia;
+        public bool Restore;
+        public Parts Choices;
     }
 
     public SetupForm(string initialFolder)
     {
-        Text = "Rally Championship Xtreme  |  Graphics mod";
+        Text = "Rally Championship Xtreme  |  Mod installer";
         FormBorderStyle = FormBorderStyle.FixedSingle;
         StartPosition = FormStartPosition.CenterScreen;
         MaximizeBox = false;
@@ -57,22 +61,22 @@ public class SetupForm : Form
             using (Icon icon = new Icon(stream, 32, 32)) Icon = (Icon)icon.Clone();
         }
 
-        Panel header = Block(0, 0, W, 100, Navy);
+        Panel header = Block(0, 0, W, 94, Navy);
         header.Paint += PaintHeader;
-        Caption(header, "GRAPHICS MOD", 30, 16, 300, 22, 13, true, Orange);
-        Caption(header, "Rally Championship Xtreme", 28, 37, 460, 46, 31, true, Color.White);
+        Caption(header, "MOD INSTALLER    /    3.0", 29, 13, 420, 22, 13, true, Orange);
+        Caption(header, "Rally Championship Xtreme", 27, 31, 515, 48, 32, true, Color.White);
 
-        Caption(this, "Game folder", 28, 116, 210, 28, 17, true, Ink);
-        state = Caption(this, "", 238, 116, 392, 28, 14, true, Teal);
+        Caption(this, "Game folder", 28, 106, 170, 28, 16, true, Ink);
+        state = Caption(this, "", 200, 106, 512, 28, 14, true, Teal);
         state.TextAlign = ContentAlignment.MiddleRight;
-        Panel box = Block(28, 151, 470, 42, Color.White);
+        Panel box = Block(28, 141, 550, 40, Color.White);
         box.Paint += delegate(object sender, PaintEventArgs e) {
             ControlPaint.DrawBorder(e.Graphics, box.ClientRectangle, Edge, ButtonBorderStyle.Solid);
         };
-        location = Caption(box, "", 12, 1, 446, 39, 14, false, Ink);
+        location = Caption(box, "", 12, 1, 526, 38, 14, false, Ink);
         location.AutoEllipsis = true;
         location.AccessibleName = "Game folder";
-        browse = MakeButton(this, "&Browse\u2026", 508, 151, 122, 42, false);
+        browse = MakeButton(this, "&Browse\u2026", 590, 141, 122, 40, false);
         browse.Click += Browse;
         AllowDrop = true;
         DragEnter += delegate(object sender, DragEventArgs e) {
@@ -83,65 +87,60 @@ public class SetupForm : Form
 
         Rectangle screen = Screen.PrimaryScreen.Bounds;
         string native = screen.Width + " \u00d7 " + screen.Height;
-        ready = Block(0, 208, W, 221, Paper);
-        ready.Paint += PaintFeatures;
-        Feature(0, "Native and 4K display modes",
-            "Play at " + native + " or render at 3840 \u00d7 2160 and scale to fit.");
-        Feature(1, "Upgraded cars and stages",
-            "Sharper car and road textures, denser woodland and 3D grass.");
-        Feature(2, "Automatic backup",
-            "Reopen this installer to restore your original game files.");
+        ready = Block(0, 191, W, 362, Paper);
+        Caption(ready, "Choose your upgrades", 27, 5, 490, 34, 21, true, Ink);
+        Button reset=MakeButton(ready,"Reset choices",578,5,134,34,false);
+        reset.Click+=delegate { Defaults(); };
+        Caption(ready,"Always included   /   Native display, centered menus, corrected HUD and automatic backup",
+                28,43,684,26,14,false,Muted);
+        fourK=Option(0, "4K launcher", "Render at 3840 \u00d7 2160 and scale to fit your screen.");
+        cars=Option(1, "HD car textures", "Upgrade the bodywork, detailing and finish across the car collection.");
+        stages=Option(2, "Stage scenery", "Upgrade roads, grass and distant scenery on the 24 original stages.");
+        trees=Option(3, "Solid tree trunks", "Add collisions to the extra trees on the original stages.");
+        controls=Option(4, "Xbox and keyboard", "Use analog steering and triggers, then set your own driving controls.");
+        georgia=Option(5, "Georgian Rally", "Add Sabaduri Forest as a separate 6.17 km stage with solid trees.");
+        foreach (CheckBox check in new[]{fourK,cars,stages,trees,controls,georgia})
+            check.CheckedChanged+=delegate { UpdateFooter(); };
+        advice=Caption(ready,"",28,323,684,35,13,true,Teal);
 
-        Panel option = new Panel();
-        option.Bounds = Box(28, 165, 602, 48);
-        option.BackColor = Color.FromArgb(225, 238, 233);
-        ready.Controls.Add(option);
-        georgia = new CheckBox();
-        georgia.Bounds = Box(13, 4, 216, 40);
-        georgia.Text = "Install &Georgian Rally";
-        georgia.AccessibleName = "Install Georgian Rally";
-        georgia.AccessibleDescription = "Adds one stage in Sabaduri Forest, 6.17 kilometres.";
-        georgia.Font = Face(16, true);
-        georgia.ForeColor = Teal;
-        georgia.Cursor = Cursors.Hand;
-        georgia.Checked = false;
-        option.Controls.Add(georgia);
-        Caption(option, "Adds one stage in Sabaduri Forest (6.17 km).",
-            233, 4, 358, 40, 14, false, Ink);
+        manage = Block(0,191,W,362,Paper);
+        Caption(manage,"Ready to race",27,6,470,36,22,true,Ink);
+        controlsButton = MakeButton(manage,"&Controls\u2026",568,5,144,38,false);
+        controlsButton.Click += delegate {
+            try { Program.EditControls(root, this); }
+            catch (Exception ex) { Error("Unable to open controls", ex.Message); }
+        };
+        nativeButton=PlayButton(28,"Play native",native,"Rally.exe",true);
+        uhdButton=PlayButton(376,"Play in 4K","3840 \u00d7 2160","Rally4K.exe",false);
+        scaleHint=Caption(manage,"",28,154,684,25,14,false,Muted);
+        Panel summary=Block(28,190,684,152,Color.White,manage);
+        Caption(summary,"INSTALLED UPGRADES",16,10,610,23,13,true,Teal);
+        selection=Caption(summary,"",16,36,650,47,16,true,Ink);
+        stagePath=Caption(summary,"",16,83,650,25,14,false,Ink);
+        Caption(summary,"To change upgrades, restore your original files and run setup again.",16,111,650,25,14,false,Muted);
 
-        manage = Block(0, 208, W, 221, Paper);
-        Caption(manage, "Choose a display mode", 28, 8, 600, 32, 19, true, Ink);
-        PlayButton(28, "Play native", native, "Rally.exe", true);
-        PlayButton(336, "Play in 4K", "3840 \u00d7 2160", "Rally4K.exe", false);
-        Caption(manage, "4K scales to fit your screen. Ultrawide displays will show side bars.",
-            28, 151, 602, 28, 15, false, Muted);
-        stagePath = Caption(manage, "Single Stage  >  Georgia  >  Stage 1    \u00b7    Sabaduri Forest",
-            28, 179, 602, 30, 15, true, Teal);
-
-        recovery = Block(0, 208, W, 221, Paper);
-        Caption(recovery, "Restore your original game files", 28, 23, 602, 36, 21, true, Ink);
-        Caption(recovery, "A previous operation did not finish. Restore the backup before installing the graphics mod again.",
-            28, 64, 602, 70, 16, false, Muted);
-
-        working = Block(0, 208, W, 221, Paper);
-        task = Caption(working, "", 28, 24, 507, 56, 16, true, Ink);
+        recovery = Block(0,191,W,362,Paper);
+        Caption(recovery,"Restore your original game files",28,38,684,34,21,true,Ink);
+        Caption(recovery,"A previous operation did not finish. Close the game and restore the backup before installing again.",
+            28,80,675,65,16,false,Muted);
+        working = Block(0,191,W,362,Paper);
+        task = Caption(working,"",28,54,568,58,18,true,Ink);
         task.AutoEllipsis = true;
-        percentage = Caption(working, "", 535, 24, 95, 56, 17, true, Teal);
+        percentage = Caption(working,"",604,54,108,58,22,true,Teal);
         percentage.TextAlign = ContentAlignment.MiddleRight;
         bar = new ProgressBar();
-        bar.Bounds = Box(28, 92, 602, 19);
+        bar.Bounds = Box(28,126,684,22);
         bar.AccessibleName = "Progress";
         working.Controls.Add(bar);
-        Caption(working, "Please keep this window open until the operation finishes.",
-            28, 124, 602, 50, 15, false, Muted);
+        Caption(working,"Keep this window open. Setup verifies your files before applying changes.",
+            28,164,674,52,15,false,Muted);
 
-        Block(0, 429, W, 1, Edge);
-        Panel footer = Block(0, 430, W, 84, Color.White);
-        foot = Caption(footer, "", 28, 12, 297, 60, 14, false, Muted);
-        georgia.CheckedChanged += delegate { UpdateFooter(); };
-        close = MakeButton(footer, "Close", 333, 20, 98, 44, false);
-        close.Click += delegate { Close(); };
-        action = MakeButton(footer, "", 443, 20, 187, 44, true);
+        Block(0,553,W,1,Edge);
+        Panel footer=Block(0,554,W,78,Color.White);
+        foot=Caption(footer,"",28,9,355,60,14,false,Muted);
+        close=MakeButton(footer,"Close",396,17,110,44,false);
+        close.Click+=delegate { Close(); };
+        action=MakeButton(footer,"",518,17,194,44,true);
         action.Click += BeginAction;
         CancelButton = close;
         worker.WorkerReportsProgress = true;
@@ -162,12 +161,12 @@ public class SetupForm : Form
     {
         return new Font("Segoe UI", size * scale, bold ? FontStyle.Bold : FontStyle.Regular, GraphicsUnit.Pixel);
     }
-    private Panel Block(int x, int y, int w, int h, Color fill)
+    private Panel Block(int x, int y, int w, int h, Color fill, Control parent=null)
     {
         Panel p = new Panel();
         p.Bounds = Box(x, y, w, h);
         p.BackColor = fill;
-        Controls.Add(p);
+        (parent??this).Controls.Add(p);
         return p;
     }
     private Label Caption(Control parent, string text, int x, int y, int w, int h, int size, bool bold, Color color)
@@ -203,26 +202,71 @@ public class SetupForm : Form
         b.FlatAppearance.MouseOverBackColor = primary ? Color.FromArgb(0, 82, 81) : Color.FromArgb(235, 242, 240);
         b.FlatAppearance.MouseDownBackColor = primary ? Navy : Color.FromArgb(217, 232, 229);
     }
-    private void Feature(int index, string title, string detail)
+    private CheckBox Option(int index,string title,string detail)
     {
-        int y = 1 + index * 53;
-        Caption(ready, title, 86, y, 544, 23, 16, true, Ink);
-        Caption(ready, detail, 86, y + 23, 544, 23, 15, false, Muted);
-    }
-    private void PlayButton(int x, string title, string subtitle, string exe, bool primary)
-    {
-        Button b = MakeButton(manage, title + Environment.NewLine + subtitle, x, 54, 294, 90, primary);
-        b.Font = Face(17, true);
-        b.Click += delegate {
-            try
-            {
-                ProcessStartInfo info = new ProcessStartInfo(Path.Combine(root, exe));
-                info.WorkingDirectory = root;
-                info.UseShellExecute = false;
-                Process.Start(info);
-            }
-            catch (Exception ex) { Error("Unable to start the game", ex.Message); }
+        Panel row=Block(28+348*(index%2),78+83*(index/2),336,76,Color.White,ready);
+        CheckBox check=new CheckBox { Text=title, Font=Face(16,true), ForeColor=Ink,
+            Cursor=Cursors.Hand, Bounds=Box(14,4,311,28), AccessibleDescription=detail };
+        row.Controls.Add(check);
+        var label=Caption(row,detail,33,31,293,39,14,false,Muted);
+        label.Cursor=Cursors.Hand;
+        label.Click+=delegate { if(check.Enabled)check.Checked=!check.Checked; };
+        check.EnabledChanged+=delegate {label.ForeColor=check.Enabled?Muted:Color.Gray;};
+        check.CheckedChanged+=delegate {
+            row.BackColor=check.Checked?Color.FromArgb(224,241,235):Color.White;
+            label.BackColor=row.BackColor;
+            check.ForeColor=check.Checked?Teal:Ink;
         };
+        return check;
+    }
+    private void Defaults()
+    {
+        stages.Checked=true;
+        cars.Checked=fourK.Checked=trees.Checked=true;
+        controls.Checked=!classic;
+        georgia.Checked=false;
+        UpdateFooter();
+    }
+    private Parts Selected()
+    {
+        return (cars.Checked?Parts.Cars:0) | (stages.Checked?Parts.Stages:0) |
+            (stages.Checked && trees.Checked?Parts.Trees:0) | (fourK.Checked?Parts.FourK:0) |
+            (controls.Checked?Parts.Controls:0) | (georgia.Checked?Parts.Georgia:0);
+    }
+    private Button PlayButton(int x,string title,string subtitle,string exe,bool primary)
+    {
+        Button b=MakeButton(manage,title+Environment.NewLine+subtitle,x,60,336,86,primary);
+        b.Font=Face(17,true);
+        b.Click+=delegate {
+            try {
+                ProcessStartInfo info=new ProcessStartInfo(Path.Combine(root,exe));
+                info.WorkingDirectory=root;
+                info.UseShellExecute=false;
+                Process.Start(info);
+            } catch(Exception ex){Error("Unable to start the game",ex.Message);}
+        };
+        return b;
+    }
+    private void Summary(Parts p)
+    {
+        bool uhd=p.HasFlag(Parts.FourK);
+        bool hasControls=p.HasFlag(Parts.Controls) && Program.SupportsControls(root);
+        controlsButton.Visible=controlsButton.Enabled=hasControls;
+        nativeButton.Width=P(uhd?336:684);
+        uhdButton.Visible=uhd;
+        scaleHint.Text=uhd?"4K uses a 16:9 picture with side bars on ultrawide displays.":
+            "Native mode uses the resolution selected during installation.";
+        var installed=new System.Collections.Generic.List<string>{"Native display and HUD"};
+        if(uhd)installed.Add("4K");
+        if(p.HasFlag(Parts.Cars))installed.Add("HD cars");
+        if(p.HasFlag(Parts.Stages))installed.Add("Stage scenery");
+        if(p.HasFlag(Parts.Trees))installed.Add("Solid trunks");
+        if(hasControls)installed.Add("Xbox and keyboard");
+        if(p.HasFlag(Parts.Georgia))installed.Add("Georgian Rally");
+        selection.Text=String.Join("   \u00b7   ",installed);
+        stagePath.Text=p.HasFlag(Parts.Georgia)?
+            "Single Stage  >  Georgia  >  Stage 1     /     Sabaduri Forest":
+            "Your original rally schedule and stage selection are unchanged.";
     }
     private void Browse(object sender, EventArgs e)
     {
@@ -245,75 +289,83 @@ public class SetupForm : Form
     }
     private void UpdateFooter()
     {
-        if (busy) return;
-        foot.Text = mode == "installed" ? "Original files backed up." :
-            mode == "interrupted" ? "Backup available." :
-            (georgia.Checked ? "2.2" : "2.1") + " GB of free space required.";
+        if(busy)return;
+        if(mode=="ready"){
+            if(!stages.Checked)trees.Checked=false;
+            trees.Enabled=stages.Checked;
+            advice.Text=classic?"Original edition   /   Xbox controls and Georgian Rally need the updated game.":
+                !stages.Checked?"Select Stage scenery to enable solid tree trunks on the original stages.":
+                "You can restore your original game at any time. Saves and player profiles stay in place.";
+            foot.Text=Options.Space(Selected())+" of free space required";
+        }else if(mode=="installed")foot.Text="Original files backed up.";
+        else if(mode=="interrupted")foot.Text="Backup available.";
+        else foot.Text="Select the extracted game to continue.";
     }
-    private void SelectGame(string path, bool report)
+    private void SelectGame(string path,bool report)
     {
-        bool installedGeorgia = false;
-        try
-        {
-            string folder = String.IsNullOrWhiteSpace(path) ? "" : Path.GetFullPath(path);
-            if (File.Exists(folder) && String.Equals(Path.GetFileName(folder), "Rally.exe", StringComparison.OrdinalIgnoreCase))
-                folder = Path.GetDirectoryName(folder);
-            string next = folder.Length == 0 ? "missing" : ModEngine.Mode(folder);
-            if (next == "missing" && report)
-            {
-                Error("Game not found", "Select Rally.exe in your Rally Championship Xtreme game folder.");
+        string issue=null;
+        try{
+            string folder=String.IsNullOrWhiteSpace(path)?"":Path.GetFullPath(path);
+            if(File.Exists(folder) && String.Equals(Path.GetFileName(folder),"Rally.exe",StringComparison.OrdinalIgnoreCase))
+                folder=Path.GetDirectoryName(folder);
+            string next=folder.Length==0?"missing":ModEngine.Mode(folder);
+            if(next=="missing" && report){
+                Error("Game not found","Select Rally.exe in your extracted game folder.");
                 return;
             }
-            installedGeorgia = next == "installed" && ModEngine.HasGeorgia(folder);
-            if (next != "ready" || !String.Equals(root, folder, StringComparison.OrdinalIgnoreCase))
-                georgia.Checked = false;
-            root = folder;
-            mode = next;
+            root=folder;mode=next;classic=false;
+            if(next=="ready"){
+                issue=ModEngine.Inspect(root,out classic);
+                if(issue!=null)mode="incompatible";
+            }
+            if(next=="installed")Summary(ModEngine.Installed(root));
+        }catch(Exception ex){
+            mode="incompatible";
+            issue=ex.Message;
         }
-        catch (Exception ex)
-        {
-            if (report) { Error("Unable to read the game folder", ex.Message); return; }
-            mode = "missing";
-            root = "";
-            Error("Unable to read the game folder", ex.Message);
-        }
-        bool missing = mode == "missing", installed = mode == "installed", interrupted = mode == "interrupted";
-        location.Text = missing ? "Drop Rally.exe here or browse to your game folder" : root;
-        location.ForeColor = missing ? Muted : Ink;
-        hint.SetToolTip(location, missing ? "" : root);
-        state.Text = missing ? "" : installed ? "Mod installed" : interrupted ? "Recovery needed" : "Game found";
-        state.ForeColor = interrupted ? Color.FromArgb(160, 74, 10) : Teal;
-        ready.Visible = !installed && !interrupted;
-        georgia.Enabled = mode == "ready";
-        stagePath.Visible = installedGeorgia;
-        manage.Visible = installed;
-        recovery.Visible = interrupted;
-        working.Visible = false;
-        browse.Enabled = close.Enabled = action.Visible = true;
-        action.Enabled = !missing;
-        action.Text = installed || interrupted ? "&Restore original\u2026" : "&Install mod";
-        StyleButton(action, !installed && !missing);
-        StyleButton(browse, missing);
+        bool missing=mode=="missing", installed=mode=="installed", interrupted=mode=="interrupted";
+        bool valid=mode=="ready";
+        location.Text=missing?"Browse to Rally.exe or drop the extracted game folder here":root;
+        location.ForeColor=missing?Muted:Ink;
+        hint.SetToolTip(location,missing?"":root);
+        state.Text=missing?"No game found":installed?"Mod installed":interrupted?"Recovery needed":
+            !valid?"Check this folder":classic?"Game found   /   Original edition":"Game found   /   Updated edition";
+        state.ForeColor=interrupted || !valid && !installed?Color.FromArgb(160,74,10):Teal;
+        ready.Visible=!installed && !interrupted;
+        foreach(Control item in ready.Controls)if(item!=advice)item.Enabled=valid;
+        advice.ForeColor=valid?Teal:Color.FromArgb(160,74,10);
+        controls.Enabled=georgia.Enabled=valid && !classic;
+        if(valid)Defaults();
+        else if(!installed && !interrupted)
+            advice.Text=issue??"Place setup beside Rally.exe and the Data folder, or click Browse to select the game.";
+        manage.Visible=installed;
+        recovery.Visible=interrupted;
+        working.Visible=false;
+        browse.Enabled=close.Enabled=action.Visible=true;
+        action.Enabled=valid || installed || interrupted;
+        action.Text=installed || interrupted?"&Restore original\u2026":"&Install mod";
+        StyleButton(action,valid);
+        StyleButton(browse,!action.Enabled);
         UpdateFooter();
-        AcceptButton = missing ? browse : mode == "ready" ? action : null;
+        AcceptButton=!action.Enabled?browse:valid?action:null;
     }
     private void BeginAction(object sender, EventArgs e)
     {
-        if (busy || mode == "missing") return;
+        if (busy || !action.Enabled) return;
         restoring = mode == "installed" || mode == "interrupted";
         if (restoring && MessageBox.Show(this,
-            "Restore the original game files from the automatic backup and remove the graphics mod?" +
+            "Restore the original game files from the automatic backup and remove the selected upgrades?" +
             Environment.NewLine + Environment.NewLine + root, "Restore original game",
             MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
         SetupRequest request = new SetupRequest {
-            Folder = root, Restore = restoring, Georgia = !restoring && georgia.Checked
+            Folder = root, Restore = restoring, Choices = restoring ? Parts.Core : Selected()
         };
         busy = true;
         AcceptButton = null;
         browse.Enabled = close.Enabled = action.Visible = false;
         ready.Visible = manage.Visible = recovery.Visible = false;
         working.Visible = true;
-        state.Text = restoring ? "Restoring original files" : "Installing graphics mod";
+        state.Text = restoring ? "Restoring original files" : "Installing upgrades";
         state.ForeColor = Teal;
         foot.Text = "";
         SetProgress(0, "Checking the game folder\u2026");
@@ -327,7 +379,7 @@ public class SetupForm : Form
             background.ReportProgress(value, message);
         });
         if (request.Restore) engine.Restore();
-        else engine.Install(request.Georgia);
+        else engine.Install(request.Choices);
     }
     private void SetProgress(int value, string message)
     {
@@ -364,7 +416,7 @@ public class SetupForm : Form
         Graphics g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.ScaleTransform(scale, scale);
-        g.TranslateTransform(558, 0);
+        g.TranslateTransform(631, 0);
         using (Matrix skew = new Matrix(1, 0, -.38f, 1, 0, 0)) g.MultiplyTransform(skew);
         using (Brush tile = new SolidBrush(Color.FromArgb(50, 71, 89)))
         using (Brush accent = new SolidBrush(Orange))
@@ -376,31 +428,6 @@ public class SetupForm : Form
             g.FillRectangle(accent, -25, -1, 3, 102);
         }
     }
-    private void PaintFeatures(object sender, PaintEventArgs e)
-    {
-        Graphics g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
-        g.ScaleTransform(scale, scale);
-        g.TranslateTransform(28, 3);
-        using (Brush circle = new SolidBrush(Color.FromArgb(225, 238, 233)))
-        using (Pen pen = new Pen(Teal, 1.8f))
-        {
-            pen.LineJoin = LineJoin.Round;
-            pen.StartCap = pen.EndCap = LineCap.Round;
-            for (int i = 0; i < 3; i++) g.FillEllipse(circle, 0, 53 * i, 44, 44);
-            g.DrawRectangle(pen, 11, 13, 22, 15);
-            g.DrawLine(pen, 22, 28, 22, 32);
-            g.DrawLine(pen, 17, 32, 27, 32);
-            g.TranslateTransform(0, 53);
-            g.DrawLines(pen, new Point[] { new Point(9, 30), new Point(18, 14), new Point(28, 30), new Point(9, 30) });
-            g.DrawLines(pen, new Point[] { new Point(22, 20), new Point(26, 13), new Point(35, 30), new Point(28, 30) });
-            g.TranslateTransform(0, 53);
-            g.DrawArc(pen, 12, 12, 20, 20, 219, 291);
-            g.DrawLines(pen, new Point[] { new Point(9, 21), new Point(12, 16), new Point(17, 19) });
-            g.DrawLines(pen, new Point[] { new Point(22, 17), new Point(22, 23), new Point(26, 25) });
-        }
-    }
-
     public static void WriteIcon(string fileName)
     {
         using (FileStream file = File.Create(fileName)) WriteIconData(file);

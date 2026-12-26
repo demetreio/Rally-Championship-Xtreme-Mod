@@ -1,8 +1,18 @@
 """Generate COM method forwarders from MinGW's public D3D8 interface declarations."""
+import argparse
+import json
 import re
+import subprocess
 from pathlib import Path
 here=Path(__file__).resolve().parent
-header=(here.parent/'compiler/ziglang/lib/libc/include/any-windows-any/d3d8.h').read_text()
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--zig', default='zig', help='Path to Zig 0.13.0')
+args = parser.parse_args()
+env = json.loads(subprocess.check_output([args.zig, 'env']))
+if env['version'] != '0.13.0':
+    parser.error('Use Zig 0.13.0 to regenerate the Direct3D 8 interface.')
+header = (Path(env['lib_dir'])/'libc/include/any-windows-any/d3d8.h').read_text()
+
 def emit(interface,wrap,prefix,custom):
     decl=header.split('DECLARE_INTERFACE_('+interface+',IUnknown)',1)[1].split('};',1)[0]
     methods=re.findall(r'STDMETHOD(_?)\(([^)]+)\)\(THIS_?\s*(.*?)\)\s*PURE;',decl,re.S)

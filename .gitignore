@@ -9,14 +9,12 @@ Thumbs.db
 
 # Local shortcuts, installed game copies, backups and generated texture data
 /outputs/
+/RallyExtreme/
+/RCX Graphics Backup/
 /work/original/
 /work/RallyTest/
 /work/Ultrawide/
-/work/RallyHD/*
-!/work/RallyHD/Data/
-/work/RallyHD/Data/*
-!/work/RallyHD/Data/RCX-Graphics.ini
-!/work/RallyHD/Data/xtreme.cfg
+/work/RallyHD/
 /work/renderer_before_menu/
 /work/texture_work/
 /work/terrain_work/
@@ -30,6 +28,7 @@ Thumbs.db
 /work/zig-*/
 /work/renderer/warmup.c
 /work/texinfo/*.tsv
+/work/texinfo/materials.json
 /work/texinfo/inspect_*.png
 __pycache__/
 *.pyc

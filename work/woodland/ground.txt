@@ -1,8 +1,0 @@
-Generated with the built-in imagegen tool. The source sheet is ground.png.
-
-Create a single square 2 by 2 photorealistic ground-material atlas for a motorsport game. Fill the image edge to edge with exactly four equal square panels, all four panels flush, seams perfectly at the halfway point horizontally and vertically. No margins or gutters, absolutely no text or dividing lines. In each quadrant, an orthographic overhead natural photograph of a 2 metre by 2 metre patch of road surface, even diffuse daylight, crisp microtexture and subtle shallow relief, continuous surface that fills the entire quadrant with even color and density for tiling.
-Top left: natural Scottish compacted brown clay and gritty dirt forest road with scattered tiny rough grey pebbles and crumbly granular soil, traces of dried mud.
-Top right: weathered grey unpainted asphalt country lane with densely bound small mineral chips and a few fine hairline cracks.
-Bottom left: light gray and warm brown crushed gravel rally track with fine slate fragments from dust size to 3 centimetres, compacted aggregate and fine grit.
-Bottom right: compacted white slightly blue icy snow road, subtle granular lumps with shallow ice grooves and a hint of gray winter grit.
-All four seen directly from above with no perspective, no lens effects, no environment, no horizon, no plants, no human objects, no cast shadows, no lane markings, no tire tracks, uniform lighting across the sheet. Use case photorealistic-natural, high-definition PBR albedo texture atlas.

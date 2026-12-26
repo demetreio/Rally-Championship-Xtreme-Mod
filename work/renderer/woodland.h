@@ -21,7 +21,6 @@ static int woodOrder(const void *a,const void *b){
     return (int)((const Plant*)a)->kind-(int)((const Plant*)b)->kind;
 }
 static void openWoods(Woodland *s,int course){
-    if(!s->enabled)return;
     free(s->items);s->items=NULL;s->count=0;
     char name[64];snprintf(name,sizeof(name),"RCX-Grass\\%02d.woods",course);
     FILE *f=fopen(name,"rb");
@@ -35,6 +34,9 @@ static void openWoods(Woodland *s,int course){
                 if(!(fabsf(p.x)<10000 && fabsf(p.z)<10000 && fabsf(p.y)<10000 &&
                      p.width>0 && p.width<100 && p.height>0 && p.height<100 &&
                      fabsf(p.angle)<100 && p.kind<11))continue;
+                // Trunks are solid on every stage. Only disable decorative
+                // props, so a car can never hit an invisible tree.
+                if(!s->enabled && p.kind>=6)continue;
 #ifdef RCX_GEORGIA
                 // The native map contains every other Sabaduri canopy.
                 if(course==25 && p.kind<6 && !(i&1))continue;

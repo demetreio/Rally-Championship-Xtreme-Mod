@@ -252,8 +252,9 @@ public static class Materials
 
     public static void Main(string[] args)
     {
-        if (args.Length != 1) throw new ArgumentException("Expected a material output directory");
+        if (args.Length != 2) throw new ArgumentException("Expected an output directory and event poster");
         Directory.CreateDirectory(args[0]);
+        RallyArt.Write(args[1],args[0]);
         new Tile(512,1024,6.4,20,"road",1030).Write(Path.Combine(args[0],"road.tex"));
         new Tile(256,1024,1.4,6,"shoulder",2104).Write(Path.Combine(args[0],"shoulder.tex"));
         new Tile(1024,1024,10,10,"ground",3006).Write(Path.Combine(args[0],"ground.tex"));

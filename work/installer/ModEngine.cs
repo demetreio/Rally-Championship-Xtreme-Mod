@@ -10,11 +10,65 @@ using System.Windows.Forms;
 // game volume, so originals keep their own ownership and access rules.
 public sealed class ModEngine {
     const string Backup="RCX Graphics Backup";
-    const string Version="RCX 2.4";
-    const string GeorgiaVersion="RCX 2.5 Georgia";
-    public static bool HasGeorgia(string root){
+    const string LegacyBase="RCX 2.4";
+    const string TreesBase="RCX 2.5.1";
+    const string TreesGeorgia="RCX 2.5.1 Georgia";
+    const string Version="RCX 2.6.0";
+    const string LegacyGeorgia="RCX 2.5 Georgia";
+    const string GeorgiaVersion="RCX 2.6.0 Georgia";
+    static bool IsGeorgia(string version){
+        return version==GeorgiaVersion || version==TreesGeorgia || version==LegacyGeorgia;
+    }
+    const string Modular="RCX 3.0";
+    static Parts ReadParts(string[] stamp){
+        int value;
+        if(stamp.Length!=6 || !Int32.TryParse(stamp[5],out value))
+            throw new InvalidDataException("This backup has no valid component list.");
+        var parts=(Parts)value;
+        Options.Validate(parts);
+        return parts;
+    }
+    public static Parts Installed(string root){
         string marker=Path.Combine(root,Backup,"Installed.txt");
-        return File.Exists(marker) && File.ReadLines(marker).FirstOrDefault()==GeorgiaVersion;
+        string[] stamp=File.ReadAllLines(marker);
+        if(stamp.Length==0)throw new InvalidDataException("The backup record is empty.");
+        if(stamp[0]==Modular)return ReadParts(stamp);
+        var parts=Parts.Cars|Parts.Stages|Parts.FourK;
+        if(IsGeorgia(stamp[0]))parts|=Parts.Georgia;
+        if(stamp[0]==Version || stamp[0]==GeorgiaVersion)parts|=Parts.Controls|Parts.Trees;
+        if(stamp[0]==TreesBase || stamp[0]==TreesGeorgia)parts|=Parts.Trees;
+        return parts;
+    }
+    public static string Discover(string directory){
+        if(!Directory.Exists(directory) || Mode(directory)!="missing")return directory;
+        // Don't guess between installations, scan drives, or follow junctions.
+        try{
+            var matches=new DirectoryInfo(directory).EnumerateDirectories()
+                .Where(d=>(d.Attributes & FileAttributes.ReparsePoint)==0 &&
+                    !d.Name.Equals(Backup,StringComparison.OrdinalIgnoreCase) &&
+                    Directory.Exists(Path.Combine(d.FullName,"Data")) &&
+                    // The launcher can be temporarily absent between backup and replacement.
+                    Mode(d.FullName)!="missing")
+                .Take(2).ToArray();
+            if(matches.Length==1)return matches[0].FullName;
+        }catch(UnauthorizedAccessException){} catch(IOException){}
+        return directory;
+    }
+    public static string Inspect(string folder,out bool classic){
+        classic=false;
+        try{
+            string exe=Path.Combine(folder,"Rally.exe");
+            if(!File.Exists(exe))return "Extract the game first and select its Rally.exe.";
+            foreach(string item in new[]{@"Data\Cars",@"Data\Levels"})
+                if(!Directory.Exists(Path.Combine(folder,item)))return "Missing "+item+". Extract the full game folder.";
+            if(!File.Exists(Path.Combine(folder,"Mss32.dll")))return "Missing Mss32.dll. Extract the full game with its audio files.";
+            if(new FileInfo(exe).Length<=1000000){
+                string hash=Assets.Hash(exe);
+                classic=Assets.Classic(hash);
+                if(hash==Assets.BaseHash || classic)return null;
+            }
+            return "Unsupported Rally.exe. Select a clean, compatible game folder. See the installation guide for supported versions.";
+        }catch(IOException e){return e.Message;}catch(UnauthorizedAccessException e){return e.Message;}
     }
     const string LegacyRenderer="9ea89c14b81ce13147b6d65862af3630df20e949d2c0384ee6455af42e8dd361";
     readonly string root,store,staged,saved;
@@ -111,7 +165,7 @@ public sealed class ModEngine {
             else Match(path,f.Before,"This game file is missing, modified or from another release. Choose a matching original installation.");
         }
     }
-    void Exclusive(bool restore,bool georgia){
+    void Exclusive(bool restore,Parts choice){
         using(var guard=new Mutex(false,@"Local\RCXGraphicsSetup24")){
             bool locked=false;
             try {
@@ -120,42 +174,48 @@ public sealed class ModEngine {
                 CheckGame();
                 progress(1,"Checking the setup package");
                 using(var assets=new Assets()){
-                    if(georgia)assets.EnableGeorgia();
+                    if(!restore)assets.SelectParts(choice);
                     SafePaths(assets);
                     if(restore)Recover(assets);
-                    else Apply(assets);
+                    else Apply(assets,choice);
                 }
             } finally {if(locked)guard.ReleaseMutex();}
         }
     }
-    public void Install(bool georgia=false){Exclusive(false,georgia);}
-    public void Restore(){Exclusive(true,false);}
-    void Apply(Assets a){
+    public void Install(Parts choice){Exclusive(false,choice);}
+    public void Restore(){Exclusive(true,Parts.Core);}
+    void Apply(Assets a,Parts choice){
         Require(!Directory.Exists(store) && !File.Exists(store),
                 "A backup already exists. Reopen setup and use Restore original before installing again.");
         Require(!Directory.Exists(Path.Combine(root,@"Data\RCX-Grass")),
                 "This game folder already contains mod scenery. Choose your original installation.");
         string launcher=Path.Combine(root,"Rally.exe"),settings=Path.Combine(root,@"Data\xtreme.cfg");
-        Match(launcher,Assets.BaseHash,"This version of Rally.exe is not supported. Choose the original 851,968-byte compatibility build.");
-        Require(File.Exists(settings) && new FileInfo(settings).Length==88,
-                "The display settings are missing or incompatible. Run the original game once and try again.");
+        bool classic;
+        string error=Inspect(root,out classic);
+        Require(error==null,error);
+        Require(!classic || (choice&(Parts.Georgia|Parts.Controls))==0,
+                "This original edition supports graphics upgrades. Controls and Georgian Rally require the updated game.");
+        Require(!File.Exists(settings) || new FileInfo(settings).Length==88,
+                @"Data\xtreme.cfg has an unknown format. Keep a copy and select a clean game folder.");
         var size=Screen.PrimaryScreen.Bounds;
-        byte[] cfg=File.ReadAllBytes(settings);
-        a.SetDisplay(File.ReadAllBytes(launcher),cfg,size.Width,size.Height);
-        progress(3,"Verifying 56 car archives and 37 stage archives");
+        byte[] cfg=File.Exists(settings)?File.ReadAllBytes(settings):null;
+        a.SetDisplay(File.ReadAllBytes(launcher),cfg,size.Width,size.Height,choice.HasFlag(Parts.Controls));
+        a.MatchEdition(name=>Path.Combine(root,name));
+        progress(3,"Verifying the selected game files");
         Originals(a);
-        Require(new DriveInfo(Path.GetPathRoot(root)).AvailableFreeSpace>=(a.Georgian?2200000000L:2100000000L),
-                "Please free at least "+(a.Georgian?"2.2":"2.1")+" GB on the game drive and try again.");
+        Require(new DriveInfo(Path.GetPathRoot(root)).AvailableFreeSpace>=Options.Megabytes(choice)*1000000L,
+                "Please free at least "+Options.Space(choice)+" on the game drive and try again.");
         string building=Path.Combine(store,"Building.txt"),prepared=Path.Combine(store,"Prepared.txt");
-        string stamp=(a.Georgian?GeorgiaVersion:Version)+"\n"+size.Width+"\n"+size.Height+"\n"+Assets.Hash(cfg)+"\n"+
-                     a.Files.Single(f=>f.Name=="rcx8.dll").After+"\n";
+        string stamp=Modular+"\n"+size.Width+"\n"+size.Height+"\n"+(cfg==null?"-":Assets.Hash(cfg))+"\n"+
+                     a.Files.Single(f=>f.Name=="rcx8.dll").After+"\n"+(int)choice+"\n";
         NewFile(building,System.Text.Encoding.ASCII.GetBytes(stamp));
         try {
-            a.LoadMaterials();
+            if((choice&(Parts.Stages|Parts.Georgia))!=0)a.LoadMaterials();
             int idx=0;
             foreach(var f in a.Files){
-                int pc=idx<56?6+idx*18/56:idx<93?24+(idx-56)*60/37:84+(idx-93)*6/(a.Files.Count-93);
-                string status=idx<56?"Rebuilding cars":idx<93?"Building stages":"Preparing scenery and display modes";
+                int pc=6+idx*83/a.Files.Count;
+                string status=f.Name.StartsWith("Data/Cars/")?"Rebuilding cars":
+                    f.Name.StartsWith("Data/Levels/")?"Building stages":"Preparing files";
                 if(f.Optional)status="Adding Georgian Rally";
                 progress(pc,status+"  /  "+Path.GetFileName(f.Name));
                 byte[] bytes=a.Generate(f,At(root,f),staged);
@@ -198,10 +258,27 @@ public sealed class ModEngine {
         string marker=complete?installed:inProgress?prepared:building;
         Require(File.Exists(marker),"There is no backup for this installation.");
         string[] stamp=File.ReadAllLines(marker);
-        Require(((stamp.Length==4 || stamp.Length==5) && stamp[0]==Version) ||
-                (stamp.Length==5 && stamp[0]==GeorgiaVersion),
+        bool modular=stamp.Length==6 && stamp[0]==Modular;
+        Require(modular || ((stamp.Length==4 || stamp.Length==5) && stamp[0]==LegacyBase) ||
+                (stamp.Length==5 && (stamp[0]==Version || stamp[0]==TreesBase)) ||
+                (stamp.Length==5 && IsGeorgia(stamp[0])),
                 "This backup was made by a different version of setup.");
-        if(stamp[0]==GeorgiaVersion)a.EnableGeorgia();
+        Parts choice=modular?ReadParts(stamp):Parts.Core;
+        if(modular)a.SelectParts(choice);
+        else if(IsGeorgia(stamp[0]))a.EnableGeorgia();
+        bool controls=modular?choice.HasFlag(Parts.Controls):stamp[0]==Version || stamp[0]==GeorgiaVersion;
+        if(!modular && (controls || stamp[0]==TreesBase || stamp[0]==TreesGeorgia))a.EnableSolidTrees();
+        if(stamp[0]==LegacyGeorgia){
+            // Preserve strict restore checks for the four stage files changed since setup 2.5.0.
+            a.Files.Single(f=>f.Name=="Data/Levels/sabaduri1.rcx").After=
+                "75313becb0712024e89d137040094561ff775e34317eaf0bf238c0cf118a69cd";
+            a.Files.Single(f=>f.Name=="Data/FrontEnd/Tracks/RallyGeorgia.tex").After=
+                "fea09fc4155d65e8ad1fae0c89ec800db5d9ecd210a8511c515d90c0fd80721c";
+            a.Files.Single(f=>f.Name=="Data/FrontEnd/stagegeo 1.tex").After=
+                "dab5cdeb6bca299fee84c30505b3e2d8c28b967c6e4ddee9d078da21671e0385";
+            a.Files.Single(f=>f.Name=="Data/FrontEnd/stagegeo 2.tex").After=
+                "a8f441d3a50a8b50e4daf9f6bcd025d343159701a103007024c8050aa1f0c868";
+        }
         SafePaths(a);
         if(complete || inProgress){
             progress(5,"Checking the original backup");
@@ -216,9 +293,10 @@ public sealed class ModEngine {
             if(a.Launchers.Count==2){
                 Func<string,string> find=name=>File.Exists(Path.Combine(saved,name))?
                         Path.Combine(saved,name):Path.Combine(root,name);
-                byte[] cfg=File.ReadAllBytes(find(@"Data\xtreme.cfg"));
-                Require(Assets.Hash(cfg)==stamp[3],"The backed up display settings have changed.");
-                a.SetDisplay(File.ReadAllBytes(find("Rally.exe")),cfg,int.Parse(stamp[1]),int.Parse(stamp[2]));
+                if(modular)a.MatchEdition(find);
+                byte[] cfg=modular && stamp[3]=="-"?null:File.ReadAllBytes(find(@"Data\xtreme.cfg"));
+                Require(cfg==null || Assets.Hash(cfg)==stamp[3],"The backed up display settings have changed.");
+                a.SetDisplay(File.ReadAllBytes(find("Rally.exe")),cfg,int.Parse(stamp[1]),int.Parse(stamp[2]),controls);
             }
             var undo=new List<Assets.FileSpec>();
             foreach(var f in a.Files){

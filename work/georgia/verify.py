@@ -42,7 +42,29 @@ def _array(raw, pos, fmt):
     return list(row.iter_unpack(raw[pos+4:end])), end
 
 
-def _grid(mesh):
+def _trunks(vertices, ids, roots):
+    """Match hidden, outward-facing solids one-to-one against the planted trees."""
+    _check(len(ids)%12==0, 'Truncated trunk mesh')
+    for offset in range(0,len(ids),12):
+        corners = ids[offset:offset+12:3]
+        tip = ids[offset+2]
+        x, y, z = vertices[tip][:3]
+        root = roots.pop((x,z), None)
+        _check(root is not None, 'Unmatched or duplicate trunk')
+        ground, height, radius = root
+        _check(abs(y-(ground-.94*height))<.001, 'Trunk height mismatch')
+        for side, index in enumerate(corners):
+            following = corners[(side+1)%4]
+            i = offset+side*3
+            _check(ids[i+1]==following and ids[i+2]==tip, 'Open trunk wall')
+            u,v,w = vertices[index][:3]
+            a,_,b = vertices[following][:3]
+            _check(abs(v-ground-.6)<.001 and abs(abs(u-x)-radius)<.001 and
+                   abs(abs(w-z)-radius)<.001, 'Trunk width or depth mismatch')
+            _check((u-x)*(b-z) > (a-x)*(w-z), 'Reversed trunk wall')
+
+
+def _grid(mesh, roots):
     """Check quadtree, indices, strip winding, cells, spans and collision face bounds."""
     raw = mesh.data
     _, node_count, _ = unpack_from('<3I', raw)
@@ -72,7 +94,7 @@ def _grid(mesh):
             parents[child] = bounds
         if not leaf:
             continue
-        _check(ni == size and nv >= render and nmat == visible, f'Invalid leaf counts at {node}')
+        _check(ni == size and 0 < render <= nv and nmat == visible+int(render<nv), f'Invalid leaf counts at {node}')
         next_index += ni
         next_group += nmat
         indices = unpack_from(f'<{ni}H', raw, pos)
@@ -95,16 +117,27 @@ def _grid(mesh):
         for j in range(first, first+nmat):
             g = GROUP.unpack_from(raw, mesh.materials+GROUP.size*j)
             _, texture, _, flags, surface, start, n, nf, _, _, low, high, si, length, _ = g
-            _check(texture < len(mesh.names) and start == next_face and start < start+n <= base+ni
-                   and start % 3 == 0 and n == 3*nf and 0 <= low < high <= render and si+length <= ns,
+            _check(start == next_face and start < start+n <= base+ni
+                   and start % 3 == 0 and n == 3*nf and 0 <= low < high <= nv and si+length <= ns,
                    f'Invalid material {j}')
             next_face += n
+            if j>=first+visible:
+                _check((texture,flags,surface,low,high,si,length,g[-1])==
+                       (0xffffffff,9220,0,render,nv,0,0,0), f'Wrong trunk group {j}')
+                ids = indices[start-base:start-base+n]
+                _check(low <= min(ids) <= max(ids) < high, 'Trunk uses render vertices')
+                _trunks(verts, ids, roots)
+                counts[0] += nf
+                for t in range((start-base)//3,(start-base+n)//3):
+                    owners[t] = j, surface
+                continue
+            _check(texture<len(mesh.names) and high<=render, 'Bad render material')
             if surface in SURFACES:
                 _check(flags & 8192 and mesh.names[texture] == SURFACES[surface], f'Wrong surface {j}')
             else:
                 # The roadside planes can be vertical and have no collision volume.
                 _check(surface == 14 and flags in (6, 262), f'Unexpected visual material {j}')
-            # Both rendered and collidable faces have a strip and an index list.
+            # Visible faces have both a strip and a triangle list.
             ids = strips[si:si+length]
             _check(low <= min(ids) <= max(ids) < high, f'Strip leaves vertex span at material {j}')
             rendered = Counter()
@@ -147,9 +180,12 @@ def _grid(mesh):
         for t in owners:
             abc = [verts[q] for q in indices[3*t:3*t+3]]
             a, b, c = abc
-            _check((b[0]-a[0])*(c[2]-a[2]) > (b[2]-a[2])*(c[0]-a[0]),
-                   f'Inverted collision face at {node}/{t}')
             word, = unpack_from('<I', raw, extrema+4*(base//3+t))
+            if owners[t][1]==0:
+                _check(word>>31==0, 'Unexpected hidden face flag')
+            else:
+                _check((b[0]-a[0])*(c[2]-a[2]) > (b[2]-a[2])*(c[0]-a[0]),
+                       f'Inverted collision face at {node}/{t}')
             ranges = []
             for axis in range(3):
                 vals = [v[axis] for v in abc]
@@ -166,6 +202,7 @@ def _grid(mesh):
     _check(pos+4 == mesh.materials and next_group == groups and extrema+4*(next_index//3) == len(raw),
            'Spatial tree does not cover map')
     _check(all(counts[k] > 0 for k in SURFACES), 'Missing road, shoulder or ground')
+    _check(not roots, 'Missing tree collisions')
     return road, counts
 
 
@@ -240,7 +277,14 @@ def _race(archive, mesh, road, pn):
     return dict(knots=len(pts), gates=len(gates), pacenotes=count, distance_m=round(distance, 1))
 
 
-def _scenery(folder, archive):
+def _scenery(folder, archive, line):
+    # Index nearby road segments so we can test the clearance of every trunk
+    # against both sides of a hairpin, independently of the placement code.
+    nearby = defaultdict(list)
+    for (x,z),(u,v) in pairwise(line):
+        for i in range(floor((min(x,u)-7)/10),floor((max(x,u)+7)/10)+1):
+            for j in range(floor((min(z,v)-7)/10),floor((max(z,v)+7)/10)+1):
+                nearby[i,j].append((x,z,u-x,v-z))
     index = (folder/'stages.bin').read_bytes()
     magic, count = unpack_from('<II', index)
     rows = list(iter_unpack('<II', index[8:]))
@@ -266,15 +310,23 @@ def _scenery(folder, archive):
     nr, = unpack_from('<I', grass)
     _check(0 < nw <= 150000 and len(woods) == 4+32*nw, 'Invalid woodland count')
     _check(0 < nr <= 600000 and len(grass) == 4+16*nr and len(slopes) == 4*nr, 'Bad grass count')
-    trees = 0
+    roots = {}
     for x,y,z,w,h,angle,colour,k in iter_unpack('<6fII', woods[4:]):
         _check(all(abs(q)<10000 for q in (x,y,z)) and 0<w<100 and 0<h<100 and abs(angle)<100
                and k<11, 'Invalid woodland record')
-        trees += k < 6
+        if k<6:
+            _check(k in (0,2,3) and (x,z) not in roots, 'Unexpected tree')
+            r = max(.11,min(.42,w*{0:.026,2:.019,3:.045}[k]))
+            roots[x,z] = (y,h,r)
+            for a,b,dx,dz in nearby.get((floor(x/10),floor(z/10)),()):
+                t = max(0.,min(1.,((x-a)*dx+(z-b)*dz)/(dx*dx+dz*dz)))
+                clearance = hypot(x-a-t*dx,z-b-t*dz)-hypot(r,r)
+                _check(clearance>5.5, 'Trunk intrudes on road or shoulder')
+    trees = len(roots)
     _check(0 < trees < nw, 'Missing trees or roadside props')
     _check(all(all(abs(q)<10000 for q in xyz) for xyz in iter_unpack('<3f4x', grass[4:])),
            'Invalid grass coordinates')
-    return dict(trees=trees, props=nw-trees, grass=nr)
+    return dict(trees=trees, props=nw-trees, grass=nr), roots
 
 
 def verify(data: Path):
@@ -283,11 +335,12 @@ def verify(data: Path):
     path = data/'Levels/sabaduri1.rcx'
     archive = Archive(path)
     mesh = StageMesh(path)
-    road, counts = _grid(mesh)
+    scenery, roots = _scenery(data/'RCX-Grass', archive, mesh.driving_line)
+    road, counts = _grid(mesh, roots)
     result = _race(archive, mesh, road, (data/'Pacenotes/sabaduri1.pn').read_bytes())
-    result.update(_scenery(data/'RCX-Grass', archive))
+    result.update(scenery, collidable_trees=counts[0]//4)
     result.update(leaves=len(mesh.leaves), asphalt=counts[2], visual_faces=counts[14],
-                  collision_faces=sum(counts[k] for k in SURFACES))
+                  collision_faces=counts[0]+sum(counts[k] for k in SURFACES))
     return result
 
 

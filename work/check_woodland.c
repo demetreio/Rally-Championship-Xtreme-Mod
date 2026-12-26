@@ -7,7 +7,13 @@ int main(void){
     Woodland woods={.enabled=TRUE};
     WoodVertex mesh[WOOD_MAX_ITEM+1];
     unsigned total=0,trees=0,triangles=0,types=0;
-    for(int stage=1;stage<=24;stage++){
+    int stages=24;
+#ifdef RCX_GEORGIA
+    stages=25;
+#endif
+    Woodland solid={.enabled=FALSE};
+    for(int stage=1;stage<=stages;stage++){
+        unsigned before=trees;
         openWoods(&woods,stage);
         assert(woods.count>0);
         for(DWORD i=0;i<woods.count;i++){
@@ -35,10 +41,18 @@ int main(void){
                 }
             }
         }
+        // Turning off decorative objects must never hide a solid trunk.
+        openWoods(&solid,stage);
+        assert(solid.count>0 && solid.count==trees-before);
+        for(DWORD i=0;i<solid.count;i++)assert(solid.items[i].kind<6);
+        if(stage==24)assert(trees==221058);
+        // Sabaduri has 18,458 native canopies and the renderer draws the rest.
+        if(stage==25)assert(solid.count==18403);
     }
+    closeWoods(&solid);
     closeWoods(&woods);
     assert(types==((1u<<WOOD_TYPES)-1));
-    printf("24 stages, %u trees, %u props, %u triangles. All 12 material batches checked.\n",
-           trees,total-trees,triangles);
+    printf("%d stages, %u renderer trees, %u props, %u triangles. All 12 material batches checked.\n",
+           stages,trees,total-trees,triangles);
     return 0;
 }

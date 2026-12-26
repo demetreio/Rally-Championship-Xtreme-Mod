@@ -5,12 +5,16 @@
 typedef struct {
     IDirect3DTexture8 *button[3];
     BOOL ready,enabled,down,chosen,entering;
-    DWORD masked;
+    IDirect3DTexture8 *poster[3];
+    DWORD masked,attempted,panels;
     int lastScreen,lastTrack;
 } GeorgianMenu;
 static GeorgianMenu ge;
+#define FIELD(address) (*(volatile int*)(uintptr_t)(address))
+#include "georgia_art.h"
 static void geRelease(void){
-    FREECOM(ge.button[0]);FREECOM(ge.button[1]);FREECOM(ge.button[2]);geRacing=FALSE;memset(&ge,0,sizeof(ge));
+    for(int i=0;i<3;i++){FREECOM(ge.button[i]);FREECOM(ge.poster[i]);}
+    memset(&ge,0,sizeof(ge));
 }
 static BOOL geLoad(IDirect3DDevice8 *r){
     if((uintptr_t)GetModuleHandleA(NULL)!=0x400000 ||
@@ -37,7 +41,7 @@ static BOOL geLoad(IDirect3DDevice8 *r){
     trace("Georgian Rally: optional course 16 / Sabaduri Forest");
     return TRUE;
 }
-static void geDraw(Dev*d,BOOL highlight,float mx,float my){
+static void geDraw(Dev*d,BOOL highlight,float mx,float my,BOOL intro){
     IDirect3DDevice8*r=d->real;
     DWORD token=0;
     if(FAILED(CALL(r,CreateStateBlock,D3DSBT_ALL,&token)))return;
@@ -60,6 +64,10 @@ static void geDraw(Dev*d,BOOL highlight,float mx,float my){
         CALL(r,SetTextureStageState,1,D3DTSS_ALPHAOP,D3DTOP_DISABLE);
         CALL(r,SetTexture,0,(IDirect3DBaseTexture8*)ge.button[!!highlight]);
         float frame=d->classicMenu?min((float)d->rw,d->rh*4.f/3):d->rw;
+        if(intro){
+            geStill(d,frame);
+            goto end_draw;
+        }
         float x=(d->rw-frame)*.5f+frame*110/800-.5f,y=d->rh*100.f/600-.5f;
         float w=frame*144/800,h=d->rh*36.f/600;
         Quad q[4]={{x,y,.5f,1,0,0},{x+w,y,.5f,1,1,0},{x,y+h,.5f,1,0,1},{x+w,y+h,.5f,1,1,1}};
@@ -88,6 +96,7 @@ static void geDraw(Dev*d,BOOL highlight,float mx,float my){
                 CALL(r,DrawPrimitiveUP,D3DPT_TRIANGLELIST,1,tri,sizeof(Pointer));
             }
         }
+end_draw:
         CALL(r,EndScene);
 #undef GS
 #undef GT
@@ -97,7 +106,6 @@ static void geDraw(Dev*d,BOOL highlight,float mx,float my){
 // These fields belong to this version's in-process race and menu data only.
 // Controller offsets +48 and +54 mirror the current local course, +50 the
 // country bank. Selecting any existing rally returns to ordinary controls.
-#define FIELD(address) (*(volatile int*)(uintptr_t)(address))
 static void geSelect(int country,int local){
     FIELD(0x68ce70)=FIELD(0x622a08)=country;
     FIELD(0x68ce68)=FIELD(0x68ce74)=FIELD(0x622a0c)=local;
@@ -140,7 +148,6 @@ static void gePresent(Dev*d){
     if(!ge.enabled)return;
     int screen=FIELD(0x61e9dc), phase=FIELD(0x61e9c4), bank=FIELD(0x68ce70);
     int slot=FIELD(0x68ce68), track=FIELD(0x61e9bc);
-    geRacing=screen==4 && bank==2 && slot==4 && track==16;
     if(screen!=0x57)ge.masked=0;
     if(screen==0x42)ge.chosen=ge.entering=FALSE;
     BOOL rally=screen==0x58 && FIELD(0x4b2c90)==1;
@@ -149,6 +156,12 @@ static void gePresent(Dev*d){
         trace("Menu %x phase %d / %d:%d track %d / mode %x fed %d",screen,phase,bank,slot,track,FIELD(0x68ce4c),FIELD(0x61e9d8));
         ge.lastScreen=screen;ge.lastTrack=track;
     }
+    DWORD panels=ge.panels;
+    ge.panels=0;
+    if(geIntro()){
+        if(phase==2 && (panels&3)!=3)geDraw(d,FALSE,0,0,TRUE);
+        return;
+    }
     if((!rally && !stages) || phase!=2 || d->world>65)return;
     float width=*(float*)0x4b1100,height=*(float*)0x4b1104;
     if(width<1||height<1)return;
@@ -156,6 +169,9 @@ static void gePresent(Dev*d){
     BOOL over=x>=110 && x<=254 && y>=100 && y<=136;
     BOOL mouse=(GetAsyncKeyState(VK_LBUTTON)&0x8000)!=0;
     BOOL key=(GetAsyncKeyState('G')&0x8000)!=0;
+#ifdef RCX_CONTROLS
+    mouse=mouse || gamePad.click;
+#endif
     BOOL down=key||mouse;
     BOOL pick=!ge.down && (key || (mouse&&over));
     if(rally){
@@ -170,7 +186,7 @@ static void gePresent(Dev*d){
             trace("Georgian Rally: opening the one-stage event");
         }
         ge.down=down;
-        geDraw(d,over,x,y);
+        geDraw(d,over,x,y,FALSE);
         return;
     }
     if(ge.entering || pick){
@@ -186,6 +202,6 @@ static void gePresent(Dev*d){
     }
     ge.down=down;
     geStageControls(ge.chosen);
-    geDraw(d,ge.chosen||over,x,y);
+    geDraw(d,ge.chosen||over,x,y,FALSE);
 }
 #undef FIELD

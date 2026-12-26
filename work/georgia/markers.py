@@ -67,7 +67,7 @@ def _atlas():
 
 
 def build(points):
-    """Emit opaque, non-colliding material 6. Positive lateral offsets face right."""
+    """Emit opaque, non-colliding material 6 in the RCX stage frame."""
     faces = []
 
     def frame(i):
@@ -97,7 +97,10 @@ def build(points):
         foot = [at(offset+u, low, v) for u, v in rim]
         for j in range(4):
             k = (j+1)%4
-            panel(top[j], top[k], foot[j], foot[k], rect if j%2 == 0 else side)
+            tile = rect if j%2 == 0 else side
+            # The rim traverses each broad face from screen right to left.
+            # Reverse U on both lettered faces, preserving their winding.
+            panel(top[j], top[k], foot[j], foot[k], tile, reverse=tile in (START, FINISH))
         panel(top[3], top[2], top[0], top[1], side)
         if low > 0:
             panel(foot[0], foot[1], foot[3], foot[2], side)
@@ -107,7 +110,15 @@ def build(points):
         at = frame(i)
         for side in (-1, 1):
             box(at, side*4.12, .46, .54, -.23, 4.64, GATE)
+        first = len(faces)
         box(at, 0., 8.72, .6, 4.64, 5.73, banner)
+        # U must increase towards camera right from either approach.
+        nx, nz = normal(points, i)
+        for face, direction in ((first, 1), (first+4, -1)):
+            _, a, b, _ = faces[face]
+            across = (b[0]-a[0])*nx + (b[2]-a[2])*nz
+            if direction*across*(b[4]-a[4]) <= 0:
+                raise ValueError(f'Mirrored gate lettering at knot {i}')
         # Fixed ripples and a slight sag keep the flag silhouette readable
         # on the approach and in replays from the other side of the gate.
         for j in (i-5, i+3, i+8):

@@ -6,7 +6,20 @@ from .road import area, normal, landscape
 
 # Material slots refer to the template's texture name table.
 MATERIALS = ((77,8198,2), (34,8198,3), (37,8198,7), (105,262,14),
-             (104,262,14),(118,262,14),(133,262,14))
+             (104,262,14),(118,262,14),(133,262,14),
+             (0xffffffff,9220,0))
+# Scottish 2 uses an untextured, non-rendered group after its visible groups.
+TRUNK = len(MATERIALS)-1
+
+
+def _trunk(x,y,z,width,height,kind):
+    """Four outward triangles like the stock tree proxies. Y increases down."""
+    # The opaque stem widths near ground level differ by canopy texture.
+    half=max(.11,min(.42,width*{0:.026,2:.019,3:.045}[kind]))
+    base=[(x+u*half,y+.60,z+v*half,0,0.,0.) for u,v in
+          ((-1,-1),(1,-1),(1,1),(-1,1))]
+    tip=(x,y-.94*height,z,0,0.,0.)
+    return [(TRUNK,base[i-1],base[i],tip) for i in range(4)]
 
 
 def diffuse(x,z,shade=1.):
@@ -69,7 +82,12 @@ def forest(woods,atlas):
         tiles[name]=pack('<6I',0x0da7adde,1,512,512,21,10)+atlas[4+k*size:4+(k+1)*size]
     faces=[]
     for i,(x,y,z,width,height,angle,tint,k) in enumerate(iter_unpack('<6fII',woods[4:])):
-        if k not in names or i%2:
+        if k>=6:
+            continue
+        # Both native trees and renderer instances need physical trunks.
+        # Shrubs, stones and canopy cards themselves never block a vehicle.
+        faces.extend(_trunk(x,y,z,width,height,k))
+        if i%2:
             continue
         top=tint&0xffffff
         foot=((top>>1)&0x7f7f7f)+((top>>2)&0x3f3f3f)
@@ -106,10 +124,13 @@ def _leaf(faces,box,first_group,first_index,materials,extrema):
     cells=[[] for _ in range(64)]
     physical=bytearray()
     spans=bytearray()
+    render=None
     for k in sorted(buckets):
         texture,flags,surface=MATERIALS[k]
         mat=first_group+sorted(buckets).index(k)
         first=len(vertices)//32
+        if k==TRUNK:
+            render=first
         start=len(indices)//2
         strip=len(strips)//2
         cache={}
@@ -122,14 +143,16 @@ def _leaf(faces,box,first_group,first_index,materials,extrema):
                 ids.append(cache[v])
             t=len(indices)//6
             indices.extend(pack('<3H',*ids))
-            if len(strips)//2>strip:
+            if k!=TRUNK and len(strips)//2>strip:
                 tail=int.from_bytes(strips[-2:],'little')
                 # Two degenerate edges join consecutive triangle strips.
                 if (len(strips)//2-strip)%2:
                     strips.extend(pack('<H',tail))
                 strips.extend(pack('<HH',tail,ids[0]))
-            strips.extend(pack('<3H',*ids))
-            word=0x80000000 if flags&8192 else 0
+            if k!=TRUNK:
+                strips.extend(pack('<3H',*ids))
+            # Hidden collision faces have no high render bit in stock maps.
+            word=0x80000000 if flags&8192 and k!=TRUNK else 0
             axis_ranges=[]
             for axis in range(3):
                 order=sorted(range(3),key=lambda j:tri[j][axis])
@@ -149,8 +172,9 @@ def _leaf(faces,box,first_group,first_index,materials,extrema):
                         cells[octant(x,z)].append(group)
         count=len(indices)//2-start
         length=len(strips)//2-strip
+        strip_info=(0,0,0) if k==TRUNK else (strip,length,length-2)
         materials.extend(pack('<4IB10I',0,texture,0,flags,surface,first_index+start,count,
-                              count//3,0,0,first,len(vertices)//32,strip,length,length-2))
+                              count//3,0,0,first,len(vertices)//32,*strip_info))
     table=bytearray()
     refs=bytearray()
     for cell in cells:
@@ -163,7 +187,9 @@ def _leaf(faces,box,first_group,first_index,materials,extrema):
     payload=b''.join((indices,vertices,strips,pack('<II',3,64),table,
                       pack('<I',len(physical)//4),physical,pack('<I',len(spans)//8),spans,
                       pack('<I',len(refs)//2),refs))
-    return nv,ni,ns,payload
+    if render is None:
+        render=nv
+    return nv,ni,ns,render,payload
 
 
 def _split(faces,box):
@@ -171,7 +197,11 @@ def _split(faces,box):
     bins=[[] for _ in range(4)]
     for face in faces:
         _,a,b,c=face
-        q=int(a[0]+b[0]+c[0]<3*midx)+2*int(a[2]+b[2]+c[2]<3*midz)
+        if face[0]==TRUNK:
+            # Use the shared tip to keep all four sides in the same leaf.
+            q=int(c[0]<midx)+2*int(c[2]<midz)
+        else:
+            q=int(a[0]+b[0]+c[0]<3*midx)+2*int(a[2]+b[2]+c[2]<3*midz)
         bins[q].append(face)
     return bins
 
@@ -191,12 +221,17 @@ def encode(faces,names):
         first=len(materials)//57
         start=len(extrema)*3//4
         children=[-1]*4
-        leaf=len(batch)<=1300
-        nv=ni=ns=0
+        # Hidden faces have no draw cost. Avoid extra draw calls and leaves
+        # consisting solely of hidden vertices (no strip to submit).
+        leaf=len(batch)<=2600 and sum(f[0]!=TRUNK for f in batch)<=1300
+        if not leaf:
+            parts=_split(batch,box)
+            leaf=any(part and all(f[0]==TRUNK for f in part) for part in parts)
+        nv=ni=ns=render=0
         body=b''
         matrix=[0.]*16
         if leaf:
-            nv,ni,ns,body=_leaf(batch,box,first,start,materials,extrema)
+            nv,ni,ns,render,body=_leaf(batch,box,first,start,materials,extrema)
             scale=1/max(box[3]-box[0],box[5]-box[2],1.)
             matrix[0],matrix[9],matrix[6]=scale,-scale,1/max(box[4]-box[1],.001)
             matrix[12],matrix[13]=.5-scale*(box[3]+box[0])*.5,-.5+scale*(box[5]+box[2])*.5
@@ -206,12 +241,12 @@ def encode(faces,names):
                 raise ValueError('Unbalanced spatial tree')
             if index==0:
                 matrix[0]=matrix[5]=matrix[10]=matrix[15]=1.
-            for j,part in enumerate(_split(batch,box)):
+            for j,part in enumerate(parts):
                 if part:
                     children[j]=node(part,depth+1)
         groups=len(materials)//57-first
-        nodes[index]=pack('<13I6f16f4i',index,int(leaf),start,len(batch)*3,nv,len(batch),
-                          first,groups,groups if leaf else 0,0,nv,ni,ns,*box,*matrix,*children)+body
+        nodes[index]=pack('<13I6f16f4i',index,int(leaf),start,len(batch)*3,render,len(batch),
+                          first,groups,groups-int(render<nv) if leaf else 0,0,nv,ni,ns,*box,*matrix,*children)+body
         return index
     node(faces,0)
     return b''.join([pack('<III',11,len(nodes),1),*nodes,pack('<I',len(materials)//57),

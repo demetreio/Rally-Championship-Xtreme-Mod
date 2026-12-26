@@ -69,7 +69,18 @@ internal sealed partial class Assets {
         }
         // Reuse the already verified, staged Scottish 2 sky, models and
         // directory layout. This produces a separate archive with a new map.
-        byte[] source=File.ReadAllBytes(Path.Combine(staged,@"Data\Levels\scottish2.rcx"));
+        byte[] source;
+        if(georgiaTemplate==null)source=File.ReadAllBytes(Path.Combine(staged,@"Data\Levels\scottish2.rcx"));
+        else{
+            // A standalone Georgian stage needs the same verified template,
+            // but must leave every stock level alone.
+            string template=Path.Combine(Path.GetDirectoryName(path),"scottish2.rcx");
+            if(Hash(template)!=georgiaTemplate.Before)
+                throw new InvalidDataException("Georgian Rally needs the original scottish2.rcx.");
+            source=Generate(georgiaTemplate,template);
+            if(Hash(source)!=georgiaTemplate.After)
+                throw new InvalidDataException("Could not verify the Georgian Rally stage template.");
+        }
         var archive=new RcxArchive(source);
         var changes=new Dictionary<int,byte[]>();
         foreach(string id in Encoding.ASCII.GetString(Get("stage/index",georgia)).Split('\n')){

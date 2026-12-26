@@ -215,46 +215,7 @@ def _route(points):
     return pixels
 
 
-def _intro(route, distance):
-    # The intro draws adjacent 256 x 271 panels from the centres of
-    # 256 x 512 textures. The left panel starts at texture row 120.
-    left = [_INK[:3]+(0,)] * (256*512)
-    right = left.copy()
-    # Receding ridges with irregular, round deciduous crowns.
-    ridges = []
-    for layer in range(4):
-        tops = [271] * 256
-        for trunk in range(-5, 263, 3):
-            radius = 4 + 2*math.cos(44.8*trunk + layer)
-            crest = (206 + layer*17 + 10*math.cos(.036*trunk+layer*2)
-                     + 6*math.sin(.089*trunk+layer) + 2*math.sin(trunk*3.4))
-            for x in range(max(0,trunk-6),min(256,trunk+7)):
-                circle = radius**2-(trunk-x)**2
-                if circle > 0:
-                    tops[x] = min(tops[x], crest - math.sqrt(circle))
-        ridges.append(tops)
-    for y in range(271):
-        base = (120+y)*256
-        left[base:base+256] = [_INK]*256
-        right[base:base+256] = [_INK]*256
-        if 7 <= y < 263:
-            for x in range(256):
-                r,g,b,a = route[(y-7)*256+x]
-                right[base+x] = tuple(round(c+(k-c)*a/255) for k,c in zip((r,g,b),_INK))+(255,)
-        for x in range(256):
-            for layer, shade in enumerate(((47,87,72), (64,102,77), (175,103,49), (30,60,55))):
-                if y >= ridges[layer][x]:
-                    left[base+x] = shade+(255,)
-    for i,c in enumerate(_flag(48,32,48)):
-        left[(120+26+i//48)*256+22+i%48] = c
-    _text(left,256,83,155,'GEORGIAN RALLY',_IVORY,2)
-    _text(left,256,22,202,'SABADURI',_IVORY,4)
-    _text(left,256,22,238,'FOREST',_IVORY,4)
-    _text(left,256,22,282,f'SH30   {distance/1000:.2f} KM',_AMBER,2)
-    return _texture(256,512,left), _texture(256,512,right)
-
-
-def build(data: Path, points: list[tuple[float,float,float]]) -> dict[str,bytes]:
+def build(data: Path, points: list[tuple[float,float,float]], art: Path) -> dict[str,bytes]:
     """Generate profile-local UI replacements without changing the source game."""
     if len(points) < 42:
         raise ValueError('Expected a timed road with 20 extra knots at each end')
@@ -268,9 +229,13 @@ def build(data: Path, points: list[tuple[float,float,float]]) -> dict[str,bytes]
         if language == 'English' or (data/name).is_file():
             outputs[name] = _localize((data/name).read_bytes(), language)
     route = _route(road)
-    left, right = _intro(route, distance)
     outputs['FrontEnd/Tracks/sabaduri1.tex'] = _texture(256,256,route)
-    outputs['FrontEnd/Tracks/RallyGeorgia.tex'] = _texture(256,256,_flag(256,256,228))
-    outputs['FrontEnd/stagegeo 1.tex'] = left
-    outputs['FrontEnd/stagegeo 2.tex'] = right
+    for name in ('Tracks/RallyGeorgia.tex', 'stagegeo 1.tex', 'stagegeo 2.tex'):
+        tex = (art/Path(name).name).read_bytes()
+        width,height = (512,512) if name.startswith('Tracks/') else (1024,2048)
+        levels = height.bit_length()
+        size = 24+sum(4*max(1,width>>i)*max(1,height>>i) for i in range(levels))
+        if (len(tex)!=size or struct.unpack_from('<6I',tex)!=(0xda7adde,1,width,height,21,levels)):
+            raise ValueError(f'Invalid pre-race texture: {name}')
+        outputs['FrontEnd/'+name] = tex
     return outputs

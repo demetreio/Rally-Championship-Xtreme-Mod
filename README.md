@@ -1,130 +1,142 @@
-# Rally Championship Xtreme graphics mod
+# Rally Championship Xtreme Mod
 
-The Windows mod uses the primary display resolution or renders at 3840 × 2160 and scales to fit the display. Both modes use a centered 4:3 menu and keep the race gauges together.
+**[Download RCX-Mod-Setup.exe](https://github.com/demetreio/RCE_mod/releases/download/v3.0.0/RCX-Mod-Setup.exe)** · [Release notes](https://github.com/demetreio/RCE_mod/releases/tag/v3.0.0) · [Restore the game](#restore-or-change-upgrades) · [Build from source](CONTRIBUTING.md)
 
-## Install and restore
+Put **one file** beside `Rally.exe`, open it and choose your upgrades. The installer uses your copy of Rally Championship Xtreme, works offline and saves the originals so you can undo the changes.
 
-1. Close the game. Run `Rally Xtreme Graphics Setup.exe` on 64-bit Windows with .NET Framework 4.8 and at least 2.1 GB free on the game drive (2.2 GB with Georgian Rally).
-2. Drag the original `Rally.exe` onto the window, or click **Browse**. The installer also finds the game if placed next to it.
-3. Optionally check **Install Georgian Rally** to add the 6.17 km Sabaduri Forest stage. The box is off by default.
-4. Click **Install mod**. Setup verifies the original files, builds the textures locally, and keeps the originals in `RCX Graphics Backup`. Keep that folder while using the mod.
-5. Choose **Play native** or **Play in 4K**. The two game executables are `Rally.exe` and `Rally4K.exe`. The latter scales 16:9 to fit with side bars on ultrawide displays.
+## Installation
 
-For Sabaduri Forest, choose **Single Stage → Georgia → Stage 1**. You can also press **G** on the stage selection screen. Georgia has its own selector and uses a vacant course record. All 24 original stages remain available. This one-stage event uses single-stage scoring. The championship calendar is unchanged.
+### 1. Prepare the game folder
 
-To change the optional stage selection after installing, restore the original files first, then run setup again with your preferred setting. The optional installation checks and backs up the five original menu language files. Restore with the same setup version to remove the stage and recover the original text.
+Use a complete, unmodified Windows copy of **Rally Championship Xtreme**. If you have a ZIP or RAR archive, extract it first. If you have a disc image or the game's own setup program, install the game first. Close the game before you start.
 
-To undo the installation, open setup again, select the same game and use **Restore original**. Setup restores the previous game files and display configuration. It does not roll back saves, progress, profiles, or replays. If power is lost during installation, reopen setup to recover before launching the game.
+- Use 64-bit Windows with .NET Framework 4.8 and a local folder you can write to, such as `D:\Games\RallyExtreme`.
+- Use a landscape primary display of at least 1024 × 720. Set the desktop resolution you want for native mode before installing.
+- Leave at least **2.5 GB free** on the game drive for all upgrades. The installer shows the space needed for your selection.
+- If this mod is already installed, [restore the originals](#restore-or-change-upgrades) first. Keep the existing backup in place.
 
-The supported version is the working 851,968-byte compatibility build below, with its input libraries and matching 56 car and 37 stage files. Other builds are rejected before the game is changed. Use a writable local game folder. Setup runs as the current Windows user. It runs offline. It includes the graphics renderer, original artwork, placement data and texture generation code. It reads the player's own game to produce both launchers and all updated archives.
+### 2. Download the installer and put it beside Rally.exe
 
-If an older setup shows **Recovery needed** and **Access to the path is denied**, leave the backup in place. Close the game and use **Restore original** with setup 2.5. It can resume a 2.4 restore and preserves the ownership of the original files. If a file is locked, close the program using it and retry.
+Sign in to GitHub with access to this private repository. Download **[RCX-Mod-Setup.exe](https://github.com/demetreio/RCE_mod/releases/download/v3.0.0/RCX-Mod-Setup.exe)** (98.8 MiB). You can also find it under **Releases → v3.0.0 → Assets**. The source code downloads are for developers.
 
-## Build from a clean checkout
+Move the EXE into the folder that contains the game's `Rally.exe`. In File Explorer, these items should be together.
 
-Use 64-bit Windows with .NET Framework 4.8 and its Framework64 C# compiler, Python 3.12 and Zig 0.13.0. Python uses only the standard library. The repository contains the mod source and artwork. You supply a supported local copy of Rally Championship Xtreme.
-
-Run these commands in PowerShell, replacing the example paths with your game and compiler locations.
-
-```powershell
-git clone https://github.com/demetreio/RCE_mod.git
-Set-Location RCE_mod
-python -B work/installer/build.py --game 'D:\Games\RallyExtreme' --zig 'D:\Tools\zig\zig.exe'
+```text
+RallyExtreme\
+├── RCX-Mod-Setup.exe     ← the file you just downloaded
+├── Rally.exe             ← the game's launcher
+├── Mss32.dll
+└── Data\
+    ├── Cars\
+    ├── Levels\
+    └── …                 other game files
 ```
 
-If Zig 0.13.0 is on PATH, omit `--zig` and its argument. The builder reads the 93 original archives, compiles the 32-bit renderer and generates scenery for the 24 original courses and a separate package for Sabaduri Forest. The package contains the new mesh, textures, scenery, pace notes and edits for the player's local files. The installer reconstructs the new archive from a verified stage during installation. If you select a game with a complete installation of this mod, the builder reads its preserved originals. It writes build data under `work/` and produces `outputs/Rally Xtreme Graphics Setup.exe`. The game folder stays unchanged during the build.
+You don't need to create a settings file, install development tools or copy any files into `Data`.
 
-For installer-only C# changes, reuse the cached scenery by running `python -B work/installer/build.py`. Use the full command again after changing the renderer, scenery, artwork or recipe. For testing instructions and guidelines for pull requests, see [CONTRIBUTING.md](CONTRIBUTING.md).
+<details>
+<summary>Optional download check</summary>
 
-To rebuild the Georgian Rally package after changing only that stage, repeat the full build command with `--reuse-scenery`. This reuses the cached graphics mod and rebuilds the optional renderer and stage. Setup runs offline without Python or Zig on the player's PC.
+Open PowerShell in this folder and run `Get-FileHash -LiteralPath .\RCX-Mod-Setup.exe -Algorithm SHA256`. The v3.0.0 installer should match the following value, ignoring letter case.
 
-## Georgian Rally sources
+`1967787771299bf97c6eebf56d52992b2f13d513d4076114bf5240c9f34090ea`
 
-The asphalt route follows Sh30 towards Tianeti. The builder smooths the road, blends the nearby terrain into the hills, and generates the trees, roadside details, timing gates and pace notes. The road and scenery are an approximation.
+</details>
 
-- `work/georgia/sabaduri.geojson` contains the route and source way IDs. Road data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), licensed under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
-- `work/georgia/terrain.csv` and the route elevations use [Mapzen Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), Skadi N41E044. Global SRTM terrain data courtesy of the U.S. Geological Survey. The terrain grid spacing is 40 m.
-- `work/georgia/verify.py` reads the packed stage back and checks the driving line, collision data, timing gates, pace notes and scenery.
+### 3. Open setup and choose your upgrades
 
-## Files
+Double-click **RCX-Mod-Setup.exe**. Check the **Game folder** shown at the top. Setup also recognizes a single game folder one level below it. If the path is missing or wrong, click **Browse…** and select `Rally.exe`, or drop the game folder onto the window.
 
-- `work/renderer/` contains the 32-bit Direct3D 8 wrapper and its interface generator. The generated `dispatch.h` is included.
-- `work/RallyHD/Data/` contains the two display settings files used by the local mod. In `xtreme.cfg`, the little-endian 32-bit values at offsets 8 and 12 are the display width and height.
-- `work/codec/` and `work/texinfo/` contain the texture tools, archive reader, checks and material assignments.
-- `work/menu-regression.c` checks both resolutions using the local trace when available or the eight distinct menu panel rectangles in `work/menu-panels.tsv`. Run the test from the repository root.
+Every install includes native resolution, centered 4:3 menus, corrected race gauges and an automatic backup. Clear all the boxes for just those changes. **Reset choices** brings back the recommended selection. **Georgian Rally** is off by default. This example shows it switched on.
 
-## Optional development stages
+![Updated edition with all six optional upgrades selected and the Install mod button at the bottom right](docs/images/options.png)
 
-The following lower-level steps are for changing how the artwork and release recipe are generated. Skip them to build or test the current installer. They use local development copies of the game under `work/` and assume Zig is installed in `work/compiler/ziglang/`. After validating a new reference build, use `python -B work/installer/freeze.py <unmodified-game> <reference-mod>` to regenerate the release recipe and stage signatures. Review changes to both files before committing.
+| Upgrade | What you get |
+| --- | --- |
+| **4K launcher** | A second launcher that renders at 3840 × 2160 and scales the 16:9 picture to fit your display. |
+| **HD car textures** | Updated paint, details and finishes across 56 car archives. |
+| **Stage scenery** | Updated roads, grass, leaf cover, trees, roadside objects and distant scenery on the 24 original stages. |
+| **Solid tree trunks** | The extra trees on the original stages stop the car. Requires **Stage scenery**. Leave this off for decorative trees. |
+| **Xbox and keyboard** | Analog steering and triggers, plus configurable driving controls. Requires the updated edition. |
+| **Georgian Rally** | Adds Sabaduri Forest as a separate 6.17 km stage with solid trees. Works independently of **Stage scenery**. Requires the updated edition. |
 
-1. `RallyTest` holds the working 1080p game. Its `Rally.exe` has SHA-256 `66bc16017420ccab8a88731023036ed90920f1dcd455255d973400288ff59a1c`. The archive packer checks its inputs against the hashes in `work/installer/recipe.tsv.gz`.
-2. The intermediate `Ultrawide` copy uses the same executable with a little-endian float of `3440 / 1440` at offset `0xA12B0`. The resulting hash is checked by `stage_hd.py`.
-3. `archive_jobs.py extract` indexes the original textures. `BuildTextures` reads `texture_work/input` and writes `texture_work/output`. Run `archive_jobs.py pack finish overlay part stage` to build the intermediate archives.
-4. `BuildTerrain` takes `texture_work/input`, `terrain_work` and `texinfo/materials_plus.json`. It applies material-specific detail to 1,279 unique textures.
-5. Start `RallyHD` from the intermediate copy with the tracked display settings. With the compiled `renderer/rcx8.dll` in place, `stage_hd.py` writes the updated levels, renderer and both launchers to `RallyHD`. The script enables tracing for tests.
+**Original edition** users can choose the four graphics options. Setup disables the two options that depend on the updated launcher. See [supported game versions](#supported-game-versions) if your copy looks different.
 
-## Stage vegetation
+### 4. Install and let setup finish
 
-The stage texture pass shades each canopy and grass patch at multiple scales. The original tree shapes and the transparency of their cutouts stay intact. The optional 3D pass draws extra grass only near the camera. Set `Grass3D=0` under `[Interface]` in `Data/RCX-Graphics.ini` and restart to disable this pass.
+Click **Install mod** once. Leave the installer open while it verifies the game files, builds the selected upgrades and saves the originals. Texture and scenery upgrades take longer. Wait for **Ready to race** before starting the game.
 
-Run the following in PowerShell from the repository root after preparing the local build above. The original terrain texture index and `texinfo/review.tsv` come from `archive_jobs.py extract` and `texinfo/materials.py`. Use a clean HD copy as input to avoid applying the lighting twice.
+![Setup rebuilding the Scottish stage files with a progress bar showing 40 percent](docs/images/installing.png)
+
+Keep the **RCX Graphics Backup** folder and the installer in the game folder. Setup uses that backup to restore the previous files and display settings.
+
+### 5. Play
+
+Reopen **RCX-Mod-Setup.exe** any time to see the installed upgrades, start the game or restore it. Only the buttons for installed features appear.
+
+![Ready to race screen with both launchers, Controls, the installed upgrades and Restore original](docs/images/installed.png)
+
+- **Play native** runs `Rally.exe` at the primary display resolution used during installation. Pick this to fill a 3440 × 1440 ultrawide screen during a race.
+- **Play in 4K** runs `Rally4K.exe`. On an ultrawide screen, blank bars at the sides keep the 16:9 picture in proportion. Both modes center the menus.
+- **Georgian Rally** appears under **Single Stage → Georgia → Stage 1**. You can also press **G** on the stage selection screen. Sabaduri Forest has its own artwork and scoring. All original stages and the championship calendar remain available.
+
+## Configure a controller or keyboard
+
+If you installed **Xbox and keyboard**, close the game and open **Controls…** in setup. Connect an Xbox or XInput-compatible controller. **Auto** uses the last active controller. Choose a player number to lock input to one device.
+
+![Driving controls editor showing the Xbox and keyboard assignments, controller settings and Save controls](docs/images/controls.png)
+
+1. Choose a controller input from a dropdown, or click a keyboard key and press its replacement. Press **Esc** to cancel. Assigning an input twice swaps the two actions.
+2. Select **Unbound** or click **×** to clear an assignment. Editing a key enables **Use custom keyboard bindings**. Turn it off to use the game's existing keyboard layout.
+3. Adjust the stick deadzone, trigger threshold or sensitivity if needed. Click **Save controls** and launch the game. Both launchers use `Data\RCX-Controls.ini`.
+
+In menus, move the pointer with the left stick, use **A** to click, **B** to go back, the D-pad to move and **Menu** to confirm. These shortcuts stay fixed. For a legacy DirectInput wheel, turn off **Enable Xbox controller** and keep the original keyboard layout.
+
+## Restore or change upgrades
+
+1. Close the game and reopen **RCX-Mod-Setup.exe** in the same folder.
+2. Check the folder path, choose **Restore original…** and confirm **Yes**.
+3. Wait for **Original files restored**. To change components or update the mod, choose your new options and click **Install mod** again.
+
+Restore puts back the original game files and display settings. If setup created `Data\xtreme.cfg` on a fresh install, restore removes it. Saves, player profiles, replays and your saved controller bindings stay in place.
+
+## Troubleshooting
+
+| What you see | What to do |
+| --- | --- |
+| **No game found** | Extract or install the game first. Click **Browse…** and select the game's `Rally.exe`. If you have several copies, check the selected folder carefully. |
+| **Check this folder** or a missing file | Check for `Mss32.dll`, `Data\Cars` and `Data\Levels`. Use a complete game folder. The mod does not supply missing game files. |
+| **Xbox and keyboard** or **Georgian Rally** is unavailable | Check the edition shown above the folder. Both options require the supported updated launcher. |
+| **Solid tree trunks** is unavailable | Select **Stage scenery**, then enable **Solid tree trunks**. Sabaduri Forest always has solid trees. |
+| Unsupported launcher, archive or settings | Restore earlier mods or select a clean, matching copy. A matching filename or file size alone is insufficient. Keep your saves and backups. |
+| **Recovery needed** after an interruption | Leave `RCX Graphics Backup` intact. Close the game, reopen setup beside it and use **Restore original…** before playing or reinstalling. |
+| Access denied or a locked file | Close the game and other copies of setup. Use a writable local folder with a short path. Keep the entire folder and backup together if moving an existing install. Retry restore with this version. |
+| Download gives a 404 | Sign in to the GitHub account that has access to this private repository and open the [release page](https://github.com/demetreio/RCE_mod/releases/tag/v3.0.0). |
+
+## Supported game versions
+
+Setup checks the launcher and the original files needed by your choices. The two editions have different game code. The original edition supports graphics and tree collisions. The updated edition supports every option. Modified launchers and other releases may be incompatible.
+
+<details>
+<summary>Check your original Rally.exe using PowerShell</summary>
+
+Open PowerShell in the game folder before installing the mod and run this command.
 
 ```powershell
-python work/vegetation.py extract
-& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /optimize+ /out:work\veg_scratch\BuildVegetation.exe /r:System.Web.Extensions.dll work/codec/DxtCodec.cs work/codec/Meadow.cs work/codec/Canopy.cs work/codec/BuildVegetation.cs
-& ./work/veg_scratch/BuildVegetation.exe work/veg_scratch
-python work/vegetation.py pack
-python work/grass_points.py
-python work/grass_index.py
-python work/check_vegetation.py
-Push-Location work/renderer
-& ../compiler/ziglang/zig.exe cc -target x86-windows-gnu -shared -O2 rcx.c -o ../veg_scratch/rcx8.dll -ld3d8 -luuid
-Pop-Location
+Get-FileHash -LiteralPath .\Rally.exe -Algorithm SHA256
 ```
 
-The output under `work/veg_scratch` contains the renderer for the mod directory, 37 stage files for `Data/Levels`, and the matching `RCX-Grass` directory for `Data`. The texture index identifies the active stage and must be built after packing. The grass data uses the surface mesh and driving line of each course. Arcade variants share the same coordinates. The original driving line, stage geometry and collision grid stay unchanged.
+| Edition | Size in bytes | Accepted SHA-256 |
+| --- | ---: | --- |
+| Updated | 851,968 | `66bc16017420ccab8a88731023036ed90920f1dcd455255d973400288ff59a1c` |
+| Original | 770,048 | `522e21b77cbb89a927a8126776210baacb01b47d721c69ffdda53a7e5d70d971` |
+| Original | 770,048 | `cb6064fa8b706cf1faaa2c0e28578d0dbdf1d8c0761b4d55783640ce717bcee7` |
+| Original | 770,048 | `09d93800a96a322f62550264feffc42491c46664b0cccee2dc0c761286dff4b0` |
 
-## Extended scenery
+The setup program verifies selected car and stage archives separately. Georgian Rally uses the original `Data\Levels\scottish2.rcx` as a template. It also needs the original English, French, German, Italian and Spanish menu files.
 
-The renderer draws ten tufts per group up close and progressively simplifies the blades out to 64 metres. The slope files keep new roots on the ground and restrict spread along mixed surfaces, roads and water. Each stage's scene camera has twice its previous range. The mod launchers raise the scene camera ceiling from 1,000 to 2,000 metres so the longer courses can use their full settings. The individual stage ranges are 700 to 1,600 metres. The in-game Farplane Limit still applies.
+</details>
 
-Run these commands after the stage vegetation build. Use the clean `RallyHD` files as the launcher baseline.
+## Development and credits
 
-```powershell
-python work/grass_spread.py
-python work/skyline.py
-python work/stage_distance.py
-Push-Location work/renderer
-& ../compiler/ziglang/zig.exe cc -target x86-windows-gnu -shared -O2 rcx.c -o ../distance_scratch/rcx8.dll -ld3d8 -luuid
-Pop-Location
-& ./work/compiler/ziglang/zig.exe cc -O2 work/check_blades.c -o work/distance_scratch/check_blades.exe
-& ./work/distance_scratch/check_blades.exe
-```
-
-In a test copy of the vegetation build, use the new launchers and renderer from `work/distance_scratch`. Copy its `Levels` and `RCX-Grass` contents into the corresponding folders under `Data`. Retain the numbered root files from the first vegetation pass. Run `python work/stage_distance.py path/to/Data` to check the assembled build.
-
-## Woodland and roads
-
-Both launchers share the same scenery and stage files. To hide the extra trees, shrubs, bracken, rocks and fallen logs, set `Woodland=0` under `[Interface]` in `Data/RCX-Graphics.ini` and restart the game. This switch is independent of `Grass3D`. The updated road and forest floor textures are part of the stage archives.
-
-The tree targets use estimates of freestanding trees from connected mesh components. Multi-part trees and distant forest walls make the original number approximate. For each stage the placement generator adds nine trees per estimated original. It samples the ground height from terrain triangles, checks the racing line and excludes road and water surfaces. The new scenery is visual only. Trees and shrubs use two crossing textured planes. Rocks and logs have solid geometry. The renderer draws extra trees up to 550 m and smaller scenery up to 170 m, within the stage camera range.
-
-The original source sheets and imagegen prompts are in `work/woodland`. The material compiler builds transparent foliage mipmaps, procedural rock and timber textures. The road tool uses the fine detail from the ground sheet with the original surface colours and markings. On three Welsh blends shared by both passes the packer keeps the leaf-covered version.
-
-Build after the extended scenery step, from the repository root.
-
-```powershell
-python work/leaf_litter.py
-python work/road_surface.py
-python work/woods.py
-python work/woodland.py
-Push-Location work/renderer
-& ../compiler/ziglang/zig.exe cc -target x86-windows-gnu -shared -O2 rcx.c -o ../leaves_scratch/rcx8.dll -ld3d8 -luuid
-Pop-Location
-& ./work/compiler/ziglang/zig.exe cc -target x86-windows-gnu -O2 work/check_woodland.c -o work/leaves_scratch/check_woodland.exe -ld3d8 -luuid
-Push-Location work/leaves_scratch
-& ./check_woodland.exe
-Pop-Location
-```
-
-In the extended scenery test copy, replace `rcx8.dll` with the newly compiled renderer. Merge `work/leaves_scratch/Levels` and `work/leaves_scratch/RCX-Grass` into their counterparts in `Data`. Keep the existing root and slope files. The new `stages.bin` matches the rebuilt archives. Run `python work/woodland.py path/to/Data` to verify the assembled build. Placement counts and distances are recorded under `work/leaves_scratch/geometry`.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for build instructions, tests and [Georgian Rally data and artwork credits](CONTRIBUTING.md#georgian-rally-sources).

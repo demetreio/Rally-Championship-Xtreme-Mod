@@ -57,13 +57,28 @@ def compile_assets(zig):
     if subprocess.check_output([zig,'version'],env=env,text=True).strip()!='0.13.0':
         raise ValueError('Use Zig 0.13.0')
     subprocess.run([zig,'cc','-target','x86-windows-gnu','-shared','-O2','-s',
-                    '-DRCX_GEORGIA','rcx.c','-o',scratch/'rcx8.dll','-ld3d8','-luuid','-luser32'],
+                    '-DRCX_GEORGIA','-DRCX_CONTROLS','rcx.c','-o',scratch/'rcx8.dll','-ld3d8','-luuid','-luser32'],
                    cwd=work/'renderer',env=env,check=True)
     csc=Path(os.environ['WINDIR'])/'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
     exe=scratch/'materials.exe'
     subprocess.run([csc,'/nologo','/codepage:65001','/optimize+','/main:Materials',
-                    '/out:'+str(exe),here/'Materials.cs',work/'codec/DxtCodec.cs'],check=True)
-    subprocess.run([exe,scratch],check=True)
+                    '/r:System.Drawing.dll','/out:'+str(exe),here/'Materials.cs',here/'RallyArt.cs',
+                    work/'codec/DxtCodec.cs'],check=True)
+    subprocess.run([exe,scratch,here/'sabaduri.png'],check=True)
+
+
+def with_controls(payload):
+    """Call the mod's input update once after native DirectInput polling."""
+    raw=bytearray(payload)
+    # This optional frame callback is normally empty. Leave the shared
+    # return at 445f80 intact. Only the post-poll call enters the new slot.
+    if (raw[0x110cb:0x110d5]!=bytes.fromhex('e8 00 ef ff ff e8 ab 4e 03 00') or
+        raw[0x45f80:0x45f90]!=b'\xc3'+b'\x90'*15 or
+        raw[0xa6116:0xa6124]!=b'CreateRally8@4' or raw[0xa6126:0xa612f]!=b'rcx8.dll\0'):
+        raise ValueError('Expected the supported graphics launcher before adding controls')
+    raw[0x110d1]=0xac
+    raw[0x45f81:0x45f8a]=bytes.fromhex('6a ff ff 15 44 12 4a 00 c3')
+    return bytes(raw)
 
 
 def launcher(path):
@@ -72,13 +87,21 @@ def launcher(path):
     # nor their filenames change. Only the two profile executables are built.
     if len(raw)!=851968 or raw[0xb7c2c:0xb7c36]!=b'scottish5\0':
         raise ValueError('Unexpected game version')
+    # A base installation made by 2.6 already has the input callback.
+    if raw[0x110d1]==0xac:
+        old=bytearray(raw)
+        old[0x110d1]=0xab
+        old[0x45f81:0x45f8a]=bytes([0x90])*9
+        if with_controls(old)!=raw:
+            raise ValueError('Unknown input callback')
+        raw=old
     norm=bytearray(raw)
     struct.pack_into('<f',norm,0xa12b0,16/9)
     if sha256(norm).hexdigest()!='f4b6239992137f733aaa93e1aefe0d0821752fd1c5184b6df69e80c25c89ba7d':
         raise ValueError('Build this profile from the supported graphics mod')
     raw[0xb7c2c:0xb7c36]=slot.encode('ascii')+b'\0'
     struct.pack_into('<f',raw,0xb74f8+32,6.166)
-    return bytes(raw)
+    return with_controls(raw)
 
 
 def pack_track(template, points, faces, tiles):
@@ -117,16 +140,32 @@ def generate(data):
     signs,atlas=markers.build(points)
     faces.extend(trees)
     faces.extend(signs)
-    print(len(trees),'canopy faces,',len(signs),'roadside marker faces',flush=True)
+    print(len(trees),'tree and collision faces,',len(signs),'roadside marker faces',flush=True)
     assets['RCX-Grass/stages.bin']=stage_index((data/'RCX-Grass/stages.bin').read_bytes(),tiles)
     tiles.update(canopies)
     tiles['scot flag 2.tex']=atlas
     assets['Levels/'+slot+'.rcx']=pack_track(data/'Levels/scottish2.rcx',points,faces,tiles)
     assets['Pacenotes/'+slot+'.pn']=race.pacenotes(points)
-    assets.update(menu.build(data,points))
+    assets.update(menu.build(data,points,scratch))
     assets.update(button.build())
     print('Stage assets:',len(assets),sum(map(len,assets.values())),'bytes',flush=True)
     return {'Data/'+name:buf for name,buf in assets.items()}
+
+
+def solid_stage(path, plant_dir):
+    """Build a private map copy for a profile based on the older graphics mod."""
+    from tree_collision import add_trunks
+    from verify_trees import verify
+    from grass_points import TRACKS
+    name=path.stem.lower().removesuffix('_arcade')
+    index=TRACKS.index(name)+1
+    plants=(plant_dir/f'{index:02d}.woods').read_bytes()
+    source=Archive(path)
+    entry,=[e for e in source.files if e.name.lower().endswith('.map')]
+    original=source.read(entry)
+    updated=add_trunks(original,plants)
+    verify(original,updated,plants)
+    return source.build({entry:updated})
 
 
 def build(game, dest, zig, share):
@@ -144,6 +183,9 @@ def build(game, dest, zig, share):
         if (game/rel).exists() and (slot in rel or 'georgia' in rel or 'RCX-Grass/25.' in rel):
             raise ValueError('A source asset already uses '+rel)
     shared=[]
+    written={}
+    installed=game/'RCX Graphics Backup/Installed.txt'
+    solid=installed.is_file() and installed.read_text(encoding='utf-8-sig').splitlines()[0] in ('RCX 2.5.1','RCX 2.6.0')
     dest.mkdir()
     for src in [*game.glob('*'),*(game/'Data').rglob('*')]:
         rel=src.relative_to(game).as_posix()
@@ -155,7 +197,13 @@ def build(game, dest, zig, share):
             raise ValueError('Linked source file '+rel)
         target=dest/rel
         target.parent.mkdir(parents=True,exist_ok=True)
-        if share and src.suffix.lower()=='.rcx' and rel.startswith(('Data/Levels/','Data/Cars/')):
+        if (not solid and rel.startswith('Data/Levels/') and src.suffix.lower()=='.rcx' and
+                src.stem.lower()!='carfloor'):
+            payload=solid_stage(src,game/'Data/RCX-Grass')
+            with target.open('xb') as f:
+                f.write(payload)
+            written[rel]=sha256(payload).hexdigest()
+        elif share and src.suffix.lower()=='.rcx' and rel.startswith(('Data/Levels/','Data/Cars/')):
             os.link(src,target)
             shared.append(rel)
         else:
@@ -168,7 +216,7 @@ def build(game, dest, zig, share):
         if path.read_bytes()!=payload:
             raise IOError(path)
     (dest/marker).write_text(json.dumps({'stage':slot,'shared_archives':shared,
-        'generated':{k:sha256(v).hexdigest() for k,v in outputs.items()}},indent=2))
+        'generated':written | {k:sha256(v).hexdigest() for k,v in outputs.items()}},indent=2))
     from georgia.verify import verify_profile
     print(verify_profile(dest),flush=True)
     print(dest,len(shared),'unchanged archives shared',flush=True)

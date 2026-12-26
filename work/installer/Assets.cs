@@ -9,14 +9,74 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading.Tasks;
 
+[Flags]
+public enum Parts {
+    Core=0, Cars=1, Stages=2, Trees=4, FourK=8, Controls=16, Georgia=32,
+    Recommended=Cars|Stages|Trees|FourK|Controls, All=Recommended|Georgia
+}
+
+internal static class Options {
+    internal static void Validate(Parts choice){
+        if((choice & ~Parts.All)!=0 || (choice.HasFlag(Parts.Trees) && !choice.HasFlag(Parts.Stages)))
+            throw new InvalidDataException("Solid tree trunks require the stage scenery upgrade.");
+    }
+    internal static Parts Parse(string list){
+        Parts choice=Parts.Core;
+        foreach(string name in list.ToLowerInvariant().Split(',')){
+            switch(name.Trim()){
+            case "core": break;
+            case "cars": choice|=Parts.Cars;break;
+            case "stages": choice|=Parts.Stages;break;
+            case "trees": choice|=Parts.Trees;break;
+            case "4k": choice|=Parts.FourK;break;
+            case "controls": choice|=Parts.Controls;break;
+            case "georgia": choice|=Parts.Georgia;break;
+            default: throw new ArgumentException("Unknown component: "+name);
+            }
+        }
+        Validate(choice);
+        return choice;
+    }
+    internal static int Megabytes(Parts choice){
+        int space=50;
+        if(choice.HasFlag(Parts.Cars))space+=650;
+        if(choice.HasFlag(Parts.Stages))space+=choice.HasFlag(Parts.Trees)?1700:1450;
+        if(choice.HasFlag(Parts.Georgia))space+=100;
+        return space;
+    }
+    internal static string Space(Parts choice){
+        int mb=Megabytes(choice);
+        return mb<1000 ? mb+" MB" : (mb/1000m).ToString("0.##",CultureInfo.InvariantCulture)+" GB";
+    }
+}
+
 // Keep the release recipe separate from the player's files. Every resulting
 // archive must match the verified reference, including its compressed data.
 internal sealed partial class Assets : IDisposable {
     internal const string BaseHash="66bc16017420ccab8a88731023036ed90920f1dcd455255d973400288ff59a1c";
+    // Retail and updated launchers have different layouts. Match the complete
+    // input before choosing offsets. The original build supports graphics only.
+    static readonly Dictionary<string,string> classic=new Dictionary<string,string>{
+        {"522e21b77cbb89a927a8126776210baacb01b47d721c69ffdda53a7e5d70d971",
+         "187505942197b9714b45cac566446d93d5aba70968eb1c90e6dbd40fc18fe0b8"},
+        {"cb6064fa8b706cf1faaa2c0e28578d0dbdf1d8c0761b4d55783640ce717bcee7",
+         "f54fc566de9738ba450354b2afd6201725355dcff490cc5e68d1e1184f05380a"},
+        {"09d93800a96a322f62550264feffc42491c46664b0cccee2dc0c761286dff4b0",
+         "767641534ec68c897049f22a52a2266237f85d539f7638f94f7b5154dc24f2f8"}
+    };
+    internal static bool Classic(string hash){return classic.ContainsKey(hash);}
+    const string RetailKenya="6c986d5155ccddda7a5911e110383c528e7e0925ea8be43bdb683f21dd04899d";
+    const string UpdatedKenya="5150fc84b7633cf7cf31d4c7cf845b1824126b3104ee858c5f9e15227ba89b05";
+    internal void MatchEdition(Func<string,string> original){
+        var level=Files.SingleOrDefault(f=>f.Name=="Data/Levels/Kenya2.rcx");
+        if(level!=null && File.Exists(original(level.Name)) && Hash(original(level.Name))==RetailKenya)
+            level.Before=RetailKenya;
+    }
     internal class FileSpec {
         internal readonly string Name;
         internal string Before,After;
-        internal int Config=-1;
+        internal int Config=-1,TreeMap=-1;
+        internal string Template,MapHash;
         internal bool Optional;
         internal readonly List<string[]> Jobs=new List<string[]>();
         internal FileSpec(string name,string before,string after) {
@@ -77,14 +137,58 @@ internal sealed partial class Assets : IDisposable {
         Files.Add(new FileSpec("Rally4K.exe",null,""));
         Files.Add(new FileSpec("Rally.exe",BaseHash,""));
     }
-    internal void SetDisplay(byte[] original,byte[] config,int width,int height) {
-        if(Hash(original)!=BaseHash || config.Length!=88 || BitConverter.ToInt32(config,0)!=12)
+    FileSpec georgiaTemplate;
+    bool filtered;
+    internal void SelectParts(Parts parts){
+        if(filtered)return; // Recover may run on the same instance after an interrupted swap.
+        Options.Validate(parts);
+        if(parts.HasFlag(Parts.Georgia))EnableGeorgia();
+        if(parts.HasFlag(Parts.Trees))EnableSolidTrees();
+        bool stages=parts.HasFlag(Parts.Stages);
+        if(Georgian && !stages)
+            georgiaTemplate=Files.Single(f=>f.Name=="Data/Levels/scottish2.rcx");
+        Files.RemoveAll(f=>{
+            if(f.Optional)return false;
+            if(f.Name.StartsWith("Data/Cars/"))return !parts.HasFlag(Parts.Cars);
+            if(f.Name.StartsWith("Data/Levels/"))return !stages;
+            if(f.Name.StartsWith("Data/RCX-Grass/"))
+                return !stages && !(Georgian && f.Name=="Data/RCX-Grass/woods.bin");
+            return f.Name=="Rally4K.exe" && !parts.HasFlag(Parts.FourK);
+        });
+        // Only cache materials that are actually used in this installation.
+        uses.Clear();
+        foreach(var file in Files.Concat(georgiaTemplate==null?new FileSpec[0]:new[]{georgiaTemplate}))
+            foreach(var job in file.Jobs){
+                int n;
+                uses.TryGetValue(job[2],out n);
+                uses[job[2]]=n+1;
+            }
+        filtered=true;
+    }
+    internal static byte[] NewConfig(){
+        // Same initial graphics format as an initialized 32-bit game.
+        var cfg=new byte[88];
+        Put(cfg,0,BitConverter.GetBytes(12));
+        Put(cfg,16,BitConverter.GetBytes(32));
+        Put(cfg,20,BitConverter.GetBytes(60));
+        Put(cfg,24,BitConverter.GetBytes(1));
+        Put(cfg,40,BitConverter.GetBytes(1));
+        Put(cfg,48,BitConverter.GetBytes(400));
+        return cfg;
+    }
+    internal void SetDisplay(byte[] original,byte[] config,int width,int height,bool controls=false) {
+        bool missing=config==null;
+        if(missing)config=NewConfig();
+        string launcherHash=Hash(original);
+        bool retail=Classic(launcherHash);
+        if((launcherHash!=BaseHash && !retail) || (retail && (Georgian || controls)) ||
+           config.Length!=88 || BitConverter.ToInt32(config,0)!=12)
             throw new InvalidDataException("Unsupported Rally.exe or Data\\xtreme.cfg. Choose the supported unmodified game folder.");
         if(width<1024 || height<720 || width>8192 || height>8192 || width<height)
             throw new InvalidDataException("Select a landscape desktop resolution of at least 1024 × 720.");
         foreach(var f in Files){
             if(f.Name=="Data/xtreme.cfg"){
-                f.Before=Hash(config);
+                f.Before=missing?null:Hash(config);
                 byte[] cfg=(byte[])config.Clone();
                 Put(cfg,8,BitConverter.GetBytes(width));
                 Put(cfg,12,BitConverter.GetBytes(height));
@@ -92,6 +196,18 @@ internal sealed partial class Assets : IDisposable {
             } else if(f.Name=="Rally.exe" || f.Name=="Rally4K.exe"){
                 bool four=f.Name=="Rally4K.exe";
                 byte[] exe=(byte[])original.Clone();
+                if(!four)f.Before=launcherHash;
+                if(retail){
+                    Put(exe,0x6127e,BitConverter.GetBytes(2000.0f));
+                    Put(exe,0x912a0,BitConverter.GetBytes(four?16f/9:width/(float)height));
+                    Put(exe,0x9569e,Encoding.ASCII.GetBytes("CreateRally8@4\0\0"));
+                    Put(exe,0x956ae,Encoding.ASCII.GetBytes("rcx8.dll\0"));
+                    Launchers.Add(f.Name,exe);
+                    f.After=Hash(exe);
+                    if(four && f.After!=classic[launcherHash])
+                        throw new InvalidDataException("Original edition 4K verification failed.");
+                    continue;
+                }
                 Put(exe,0x620cb,BitConverter.GetBytes(2000.0f));
                 Put(exe,0xa12b0,BitConverter.GetBytes(four?16f/9:width/(float)height));
                 Put(exe,0xa6116,Encoding.ASCII.GetBytes("CreateRally8@4\0\0"));
@@ -107,6 +223,28 @@ internal sealed partial class Assets : IDisposable {
                     f.After=Hash(exe);
                     if(four && f.After!="839da2d8908d218f676dd5dcd379a92b331dadf61241dda3041e3d5fe196febf")
                         throw new InvalidDataException("Georgian Rally launcher verification failed.");
+                }
+                if(controls){
+                    // The verified executable polls DirectInput and then calls
+                    // an empty frame callback. The other callers of that
+                    // routine must keep their original return instruction.
+                    if(exe[0x110d1]!=0xab || exe[0x45f80]!=0xc3 ||
+                       exe.Skip(0x45f81).Take(15).Any(b=>b!=0x90))
+                        throw new InvalidDataException("Unknown game input layout.");
+                    exe[0x110d1]=0xac;
+                    // Request controls via the existing mod entry point
+                    // (SDK -1). All ordinary Direct3D calls are unchanged.
+                    Put(exe,0x45f81,new byte[]{0x6a,0xff,0xff,0x15,0x44,0x12,0x4a,0,0xc3});
+                    f.After=Hash(exe);
+                    if(four || (width==3440 && height==1440)){
+                        string expected=Georgian?
+                            (four?"273343fe5272778aa3ce542524aed707090d87ddf917d6d1e31c075c872ac084":
+                                  "dfd2e66d404d26d1ea89fa4f01ac26c3ebd6240ef49f66282487258f2d3963f2"):
+                            (four?"f5fa8e5ab4b7bbe4244cabefeb30c822ddde1d5860614a7509e3b649d10900e5":
+                                  "e8b793c8dfe1730d1b5d6cfaec997e9a3dfa98353c9789bd40337058757e572c");
+                        if(f.After!=expected)
+                            throw new InvalidDataException("Controller launcher verification failed.");
+                    }
                 }
             }
         }
@@ -146,7 +284,15 @@ internal sealed partial class Assets : IDisposable {
             }
         }
         if(f.Name.StartsWith("Data/RCX-Grass/"))return Get(f.Name);
-        var archive=new RcxArchive(File.ReadAllBytes(path));
+        byte[] source=File.ReadAllBytes(path);
+        if(f.Before==RetailKenya){
+            // The two verified Kenya 2 inputs differ by one object placement.
+            // Normalize only this private build buffer. Keep the exact backup.
+            if(Hash(source)!=RetailKenya)throw new InvalidDataException("Kenya 2 changed during installation.");
+            source[0x56068d]=0x63;
+            if(Hash(source)!=UpdatedKenya)throw new InvalidDataException("Unexpected Kenya 2 archive.");
+        }
+        var archive=new RcxArchive(source);
         var pending=f.Jobs.Where(j=>!cache.ContainsKey(j[2])).GroupBy(j=>j[2]).Select(g=>g.First()).ToArray();
         var output=new byte[pending.Length][];
         Parallel.For(0,pending.Length,new ParallelOptions{MaxDegreeOfParallelism=6},i=>{
@@ -160,7 +306,8 @@ internal sealed partial class Assets : IDisposable {
             if(--uses[job[2]]==0)cache.Remove(job[2]);
         }
         if(f.Config>=0)updates.Add(f.Config,RcxArchive.ExtendCamera(archive.Read(f.Config)));
-        return archive.Build(updates);
+        byte[] hd=archive.Build(updates);
+        return f.TreeMap>=0?WithTrunks(f,hd):hd;
     }
-    public void Dispose(){if(georgia!=null)georgia.Dispose();zip.Dispose();}
+    public void Dispose(){if(solid!=null)solid.Dispose();if(georgia!=null)georgia.Dispose();zip.Dispose();}
 }
