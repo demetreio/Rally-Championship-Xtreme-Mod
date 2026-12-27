@@ -1,6 +1,6 @@
 # Rally Championship Xtreme Mod
 
-https://www.youtube.com/watch?v=qSLGiRhcS88
+See demo here: https://youtu.be/sGbnTigslks
 
 **[Download RCX-Mod-Setup.exe](https://github.com/demetreio/Rally-Championship-Xtreme-Mod/releases/download/v3.3.3/RCX-Mod-Setup.exe)** · [Release notes](https://github.com/demetreio/Rally-Championship-Xtreme-Mod/releases/tag/v3.3.3) · [Restore the game](#restore-or-change-upgrades)
 
