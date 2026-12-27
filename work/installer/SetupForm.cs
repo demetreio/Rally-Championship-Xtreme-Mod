@@ -24,7 +24,7 @@ public class SetupForm : Form
     private readonly CheckBox georgia,cars,stages,trees,controls,fourK;
     private readonly Button gameButton,uhdButton;
     private readonly Label advice,selection,scaleHint;
-    private bool classic;
+    private bool classic,cd;
     private readonly Label stagePath;
     private readonly BackgroundWorker worker = new BackgroundWorker();
     private readonly ToolTip hint = new ToolTip();
@@ -63,7 +63,7 @@ public class SetupForm : Form
 
         Panel header = Block(0, 0, W, 94, Navy);
         header.Paint += PaintHeader;
-        Caption(header, "MOD INSTALLER    /    3.3.3", 29, 13, 420, 22, 13, true, Orange);
+        Caption(header, "MOD INSTALLER    /    3.3.5", 29, 13, 420, 22, 13, true, Orange);
         Caption(header, "Rally Championship Xtreme", 27, 31, 515, 48, 32, true, Color.White);
 
         Caption(this, "Game folder", 28, 106, 170, 28, 16, true, Ink);
@@ -219,10 +219,13 @@ public class SetupForm : Form
     }
     private void Defaults()
     {
-        stages.Checked=true;
-        cars.Checked=fourK.Checked=trees.Checked=true;
-        controls.Checked=!classic;
-        georgia.Checked=false;
+        Parts defaults=Parts.Recommended;
+        stages.Checked=defaults.HasFlag(Parts.Stages);
+        cars.Checked=defaults.HasFlag(Parts.Cars);
+        fourK.Checked=defaults.HasFlag(Parts.FourK);
+        trees.Checked=defaults.HasFlag(Parts.Trees);
+        controls.Checked=defaults.HasFlag(Parts.Controls);
+        georgia.Checked=defaults.HasFlag(Parts.Georgia);
         UpdateFooter();
     }
     private Parts Selected()
@@ -299,8 +302,8 @@ public class SetupForm : Form
         if(mode=="ready"){
             if(!stages.Checked)trees.Checked=false;
             trees.Enabled=stages.Checked;
-            advice.Text=classic?"Original edition   /   Xbox controls and Georgian Rally need the updated game.":
-                !stages.Checked?"Select Stage scenery to enable solid tree trunks on the original stages.":
+            advice.Text=!stages.Checked?"Select Stage scenery to enable solid tree trunks on the original stages.":
+                cd?"No CD needed after setup. Your original files will be backed up automatically.":
                 "You can restore your original game at any time. Saves and player profiles stay in place.";
             foot.Text=Options.Space(Selected())+" of free space required";
         }else if(mode=="installed")foot.Text="Original files backed up.";
@@ -319,9 +322,9 @@ public class SetupForm : Form
                 Error("Game not found","Select Rally.exe in your extracted game folder.");
                 return;
             }
-            root=folder;mode=next;classic=false;
+            root=folder;mode=next;classic=cd=false;
             if(next=="ready"){
-                issue=ModEngine.Inspect(root,out classic);
+                issue=ModEngine.Inspect(root,out classic,out cd);
                 if(issue!=null)mode="incompatible";
             }
             if(next=="installed")Summary();
@@ -335,12 +338,13 @@ public class SetupForm : Form
         location.ForeColor=missing?Muted:Ink;
         hint.SetToolTip(location,missing?"":root);
         state.Text=missing?"No game found":installed?"Mod installed":interrupted?"Recovery needed":
-            !valid?"Check this folder":classic?"Game found   /   Original edition":"Game found   /   Updated edition";
+            !valid?"Check this folder":cd?"Game found   /   Original CD edition":
+            classic?"Game found   /   Original edition":"Game found   /   Updated edition";
         state.ForeColor=interrupted || !valid && !installed?Color.FromArgb(160,74,10):Teal;
         ready.Visible=!installed && !interrupted;
         foreach(Control item in ready.Controls)if(item!=advice)item.Enabled=valid;
         advice.ForeColor=valid?Teal:Color.FromArgb(160,74,10);
-        controls.Enabled=georgia.Enabled=valid && !classic;
+        controls.Enabled=georgia.Enabled=valid;
         if(valid)Defaults();
         else if(!installed && !interrupted)
             advice.Text=issue??"Place setup beside Rally.exe and the Data folder, or click Browse to select the game.";

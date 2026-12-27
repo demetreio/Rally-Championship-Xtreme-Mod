@@ -12,7 +12,16 @@ static ReplayCheck replayCheck;
 static void padReplayInit(const BYTE *exe){
     // Validate the phase getter, toolbar creation, callback registration
     // and both widget operations on the supported x86 launchers.
-    if(!memcmp(exe+0x343f0,"\xa1\x08\xe2\x61\x00\xc3",6) &&
+    if(rcxClassic()){
+        if(!memcmp(exe+0x32c00,"\xa1\x10\x72\x60\x00\xc3",6) &&
+           !memcmp(exe+0x7e910,"\xa1\x58\x3d\x65\x00\x85\xc0",7) &&
+           !memcmp(exe+0x7eb1e,"\xb9\x90\xe7\x47\x00\xe9\xd8\x77\xff\xff",10) &&
+           !memcmp(exe+0x82110,"\x57\x8b\xf9\xe8\xf8\x00\x00\x00\x85\xc0",10) &&
+           !memcmp(exe+0x76270,"\x66\x8b\x41\x54\x83\xfa\x01\x75\x08\x84\xc2",11)){
+            replayFocus=(ReplayFocus)(exe+0x82110);
+            replayCheck=(ReplayCheck)(exe+0x76270);
+        }
+    }else if(!memcmp(exe+0x343f0,"\xa1\x08\xe2\x61\x00\xc3",6) &&
        !memcmp(exe+0x7ef80,"\xa1\xc8\xdc\x66\x00\x85\xc0",7) &&
        !memcmp(exe+0x7f18e,"\xb9\x10\xee\x47\x00\xe9\xa8\x7c\xff\xff",10) &&
        !memcmp(exe+0x82780,"\x57\x8b\xf9\xe8\x08\x01\x00\x00\x85\xc0",10) &&
@@ -23,18 +32,19 @@ static void padReplayInit(const BYTE *exe){
 }
 
 static BOOL padReplayActive(void){
-    return replayFocus && replayCheck && RCX_FIELD(int,0x61e208)==1 &&
-           RCX_FIELD(DWORD,0x66dcc8)!=0;
+    return replayFocus && replayCheck && RCX_FIELD(int,RCX_ADDR(0x61e208,0x607210))==1 &&
+           RCX_FIELD(DWORD,RCX_ADDR(0x66dcc8,0x653d58))!=0;
 }
 
 static void padReplay(WORD held,WORD edge){
     // DirectInput also publishes the controller hat as arrow presses.
     // Consume only duplicate edges, leaving real keyboard arrows alone.
-    if((held&15) && RCX_FIELD(DWORD,0x6118b4)==0x61b8c0 && RCX_FIELD(DWORD,0x611890)==4){
+    DWORD directions=(held&15)?padDirections():0;
+    if(directions){
         static const BYTE arrows[]={0xc8,0xd0,0xcb,0xcd};
         for(int i=0;i<4;i++)if(held&(1u<<i)){
             DWORD key=padMenuRaw(0,arrows[i]);
-            if(!key || !(RCX_FIELD(BYTE,key)&1))RCX_FIELD(BYTE,0x61b8c0+i)&=~2;
+            if(!key || !(RCX_FIELD(BYTE,key)&1))RCX_FIELD(BYTE,directions+i)&=~2;
         }
     }
     if(!edge)return;
@@ -43,10 +53,12 @@ static void padReplay(WORD held,WORD edge){
     // playback mode and RCX disables it until the mode changes.
     enum { RESTART,STOP,PAUSE,PLAY,FAST,COUNT };
     const DWORD button[COUNT]={
-        RCX_FIELD(DWORD,0x66dcc8),RCX_FIELD(DWORD,0x66dcb8),RCX_FIELD(DWORD,0x66dcbc),
-        RCX_FIELD(DWORD,0x66dcb4),RCX_FIELD(DWORD,0x66dcc0)
+        RCX_FIELD(DWORD,RCX_ADDR(0x66dcc8,0x653d58)),RCX_FIELD(DWORD,RCX_ADDR(0x66dcb8,0x653d48)),
+        RCX_FIELD(DWORD,RCX_ADDR(0x66dcbc,0x653d4c)),RCX_FIELD(DWORD,RCX_ADDR(0x66dcb4,0x653d44)),
+        RCX_FIELD(DWORD,RCX_ADDR(0x66dcc0,0x653d50))
     };
-    DWORD focus=RCX_FIELD(DWORD,0x689694),active=RCX_FIELD(DWORD,0x66dcac);
+    DWORD focusAddr=RCX_ADDR(0x689694,0x66f71c),activeAddr=RCX_ADDR(0x66dcac,0x653d3c);
+    DWORD focus=RCX_FIELD(DWORD,focusAddr),active=RCX_FIELD(DWORD,activeAddr);
     int selected=-1;
     for(int i=0;i<COUNT;i++){
         if(!button[i])return;
@@ -74,7 +86,7 @@ static void padReplay(WORD held,WORD edge){
     // destroys the widgets synchronously, so never reuse them afterwards.
     replayCheck(button[target],1,1);
     if(target==STOP || !padReplayActive())return;
-    if(RCX_FIELD(DWORD,0x689694)==RCX_FIELD(DWORD,0x66dcac))
+    if(RCX_FIELD(DWORD,focusAddr)==RCX_FIELD(DWORD,activeAddr))
         replayFocus(button[target==PAUSE?PLAY:PAUSE]);
 }
 #endif

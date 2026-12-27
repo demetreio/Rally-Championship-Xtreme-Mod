@@ -1,5 +1,6 @@
 // Cosmetic 3D grass. The original course owns all driving and collision data.
 typedef struct {float x,y,z; DWORD color;} Seed;
+#include "layout.h"
 #include "blades.h"
 typedef struct {DWORD hash,mask;} Tile;
 enum { CELL_COUNT=65536, BLADE_VERTS=60000 };
@@ -33,6 +34,21 @@ static void releaseVerge(Dev *d){
     closeCrowd(&v->crowd);
     free(v->map);free(v->next);free(v->roots);free(v->feet);free(v);d->verge=NULL;
 }
+// Check the controller accessor and active stage fields used by the loader.
+// Unknown layouts can still resolve a course from unambiguous terrain tiles.
+static BOOL courseLayout(const BYTE *exe,DWORD size){
+    if(rcxClassic()){
+        return size>=0x272d58 &&
+            !memcmp(exe+0xa73e4,"scottish2",10) && !memcmp(exe+0x9569e,"CreateRally8@4",14) &&
+            !memcmp(exe+0x52450,"\xb8\x00\x2d\x67\x00\xc3",6) &&
+            !memcmp(exe+0x6462f,"\xe8\x1c\xde\xfe\xff\x8b\x50\x54\x8b\x48\x50",11) &&
+            !memcmp(exe+0x64314,"\x8b\x15\x0c\x7a\x60\x00",6);
+    }
+    return size>=0x28ce78 &&
+        !memcmp(exe+0xb7c74,"scottish2",10) && !memcmp(exe+0xa6116,"CreateRally8@4",14) &&
+        !memcmp(exe+0x53150,"\xb8\x20\xce\x68\x00\xc3",6) &&
+        !memcmp(exe+0x651d4,"\x8b\x50\x54\x8b\x48\x50",6);
+}
 static void initVerge(Dev *d){
     BOOL grass=GetPrivateProfileIntA("Interface","Grass3D",1,".\\RCX-Graphics.ini")!=0;
     BOOL forest=GetPrivateProfileIntA("Interface","Woodland",1,".\\RCX-Graphics.ini")!=0;
@@ -47,11 +63,7 @@ static void initVerge(Dev *d){
             BYTE *exe=(BYTE*)GetModuleHandleA(NULL);
             if((uintptr_t)exe==0x400000){
                 IMAGE_NT_HEADERS *pe=(IMAGE_NT_HEADERS*)(exe+((IMAGE_DOS_HEADER*)exe)->e_lfanew);
-                v->gameLayout=pe->OptionalHeader.SizeOfImage>=0x28ce78 &&
-                    !memcmp(exe+0xb7c74,"scottish2",10) && !memcmp(exe+0xa6116,"CreateRally8@4",14) &&
-                    // Verify the race controller and the two fields used by the level loader.
-                    !memcmp(exe+0x53150,"\xb8\x20\xce\x68\x00\xc3",6) &&
-                    !memcmp(exe+0x651d4,"\x8b\x50\x54\x8b\x48\x50",6);
+                v->gameLayout=courseLayout(exe,pe->OptionalHeader.SizeOfImage);
             }
             initDaylight(&v->light,d->real,v->gameLayout);
             v->grass=grass;
@@ -192,14 +204,14 @@ static DWORD courseMask(UINT country,UINT slot){
     return slot<4?1u<<(base[country]+slot):0;
 }
 static DWORD racingCourse(void){
-    int screen=FIELD(0x61e9dc);
+    int screen=FIELD(RCX_ADDR(0x61e9dc,0x607a0c));
     if(screen!=4 && screen!=0x41)return 0;
     // The level loader uses controller +0x50 (country) and +0x54 (active
     // stage). In Rally, +0x48 can still point at the first stage of a pair
     // and the front-end track ID need not advance at all.
-    DWORD mask=courseMask(FIELD(0x68ce70),FIELD(0x68ce74));
-    if(mask==SABADURI && memcmp((void*)0x4b7c2c,"sabaduri1",10))return 0;
-    if(mask==TURTLE_LAKE && memcmp((void*)0x4b7c20,"turtlelk2",10))return 0;
+    DWORD mask=courseMask(FIELD(RCX_ADDR(0x68ce70,0x672d50)),FIELD(RCX_ADDR(0x68ce74,0x672d54)));
+    if(mask==SABADURI && memcmp((const void*)(uintptr_t)RCX_ADDR(0x4b7c2c,0x4a739c),"sabaduri1",10))return 0;
+    if(mask==TURTLE_LAKE && memcmp((const void*)(uintptr_t)RCX_ADDR(0x4b7c20,0x4a7390),"turtlelk2",10))return 0;
     return mask;
 }
 // Georgian roads use one UV set. A texture shared by both courses cannot

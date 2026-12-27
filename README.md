@@ -1,12 +1,12 @@
 # Rally Championship Xtreme Mod
 
-See demo here: https://youtu.be/sGbnTigslks
+[Watch the mod demo on YouTube](https://youtu.be/sGbnTigslks)
 
-**[Download RCX-Mod-Setup.exe](https://github.com/demetreio/Rally-Championship-Xtreme-Mod/releases/download/v3.3.3/RCX-Mod-Setup.exe)** · [Release notes](https://github.com/demetreio/Rally-Championship-Xtreme-Mod/releases/tag/v3.3.3) · [Restore the game](#restore-or-change-upgrades)
+**[Download RCX-Mod-Setup.exe](https://github.com/demetreio/Rally-Championship-Xtreme-Mod/releases/download/v3.3.5/RCX-Mod-Setup.exe)** · [Release notes](https://github.com/demetreio/Rally-Championship-Xtreme-Mod/releases/tag/v3.3.5) · [Restore the game](#restore-or-change-upgrades)
 
 Put **one file** beside `Rally.exe`, open it and choose your upgrades. The installer uses your copy of Rally Championship Xtreme, works offline and saves the originals so you can undo the changes.
 
-**New in v3.3.3** · Dirt builds up on the car, grass sways in the wind and spectators take photos as you pass. Xbox controllers now vibrate during slides and impacts. The original engine sounds play by default.
+**New in v3.3.5** · The original game now supports all six upgrades, including Xbox controls and Georgian Rally. A full installation of the supported CD edition can run without the disc.
 
 ## Installation
 
@@ -17,11 +17,11 @@ Use a complete, unmodified Windows copy of **Rally Championship Xtreme**. If you
 - Use 64-bit Windows with .NET Framework 4.8 and a local folder you can write to, such as `D:\Games\RallyExtreme`.
 - Use a landscape primary display of at least 1024 × 720. Before installing, set the desktop to the resolution you want to use in the game.
 - Leave at least **2.6 GB free** on the game drive for all upgrades. The installer shows the space needed for your selection.
-- **Upgrading from an earlier installer?** Close the game and use [Restore original](#restore-or-change-upgrades) before installing v3.3.3. Keep the backup folder until the restore finishes. If you no longer have your old installer, v3.3.3 can restore backups from v3.0 through v3.2.7.
+- **Upgrading from an earlier installer?** Close the game and use [Restore original](#restore-or-change-upgrades) before installing v3.3.5. Keep the backup folder until the restore finishes. If you no longer have your old installer, v3.3.5 can restore backups from v3.0 through v3.3.3, as well as v3.3.4 preview backups.
 
 ### 2. Download the installer and put it beside Rally.exe
 
-Download **[RCX-Mod-Setup.exe](https://github.com/demetreio/Rally-Championship-Xtreme-Mod/releases/download/v3.3.3/RCX-Mod-Setup.exe)** (105.4 MiB). You can also find it under **Releases → v3.3.3 → Assets**. The source code downloads are for developers.
+Download **[RCX-Mod-Setup.exe](https://github.com/demetreio/Rally-Championship-Xtreme-Mod/releases/download/v3.3.5/RCX-Mod-Setup.exe)** (105.4 MiB). You can also find it under **Releases → v3.3.5 → Assets**. The source code downloads are for developers.
 
 Move the EXE into the folder that contains the game's `Rally.exe`. In File Explorer, these items should be together.
 
@@ -41,9 +41,9 @@ You don't need to create a settings file, install development tools or copy any 
 <details>
 <summary>Optional download check</summary>
 
-Open PowerShell in this folder and run `Get-FileHash -LiteralPath .\RCX-Mod-Setup.exe -Algorithm SHA256`. The v3.3.3 installer should match the following value, ignoring letter case.
+Open PowerShell in this folder and run `Get-FileHash -LiteralPath .\RCX-Mod-Setup.exe -Algorithm SHA256`. The v3.3.5 installer should match the following value, ignoring letter case.
 
-`aaaa2c6929f8da511a64676fe7cf7260a57207a018f17c87b0def6a3b161c513`
+`9683b768d8a81a466c8c3ea8ad5ad111f0c3e6a872ebf2c9a1b4ac3fabf32f29`
 
 </details>
 
@@ -53,7 +53,7 @@ Double-click **RCX-Mod-Setup.exe**. Check the **Game folder** shown at the top. 
 
 Every install includes support for your display resolution, centered 4:3 menus, corrected race gauges, a larger centered pause menu and an automatic backup. On the updated edition, tyres also kick up larger, longer-lasting clouds of dust and snow at speed. Dirt builds up on both standard and HD car textures. Clear the boxes to skip the optional upgrades. **Reset choices** brings back the recommended selection. **Georgian Rally** is off by default. This example shows it switched on.
 
-![Updated edition with all six optional upgrades selected and the Install mod button at the bottom right](docs/images/options.png)
+![Original CD edition with all six optional upgrades selected and the Install mod button at the bottom right](docs/images/options.png)
 
 | Upgrade | What you get |
 | --- | --- |
@@ -61,10 +61,10 @@ Every install includes support for your display resolution, centered 4:3 menus, 
 | **HD car textures** | Updated paint, details and finishes across 56 car archives. <br/>![RCX-20261226-074702-601-3440x1440-00.png](docs/images/RCX-20261226-074702-601-3440x1440-00.png)|
 | **Stage scenery** | Updated roads, grass, leaf cover, trees, roadside objects and distant scenery on the 24 original stages. New planting rules keep more beaches and farmland clear. Includes animated spectators and occasional camera flashes. <br/>![RCX-20261226-075531-390-1920x1080-00.png](docs/images/RCX-20261226-075531-390-1920x1080-00.png)![RCX-20261226-075049-042-3440x1440-00.png](docs/images/RCX-20261226-075049-042-3440x1440-00.png)|
 | **Solid tree trunks** | The extra trees on the original stages stop the car. Requires **Stage scenery**. Leave this off for decorative trees. |
-| **Xbox and keyboard** | Analog steering and triggers, adjustable vibration and configurable driving controls. Requires the updated edition. |
-| **Georgian Rally** | Adds [Sabaduri Forest and Turtle Lake Uphill](#georgian-rally) as separate timed stages with solid trees. Works independently of **Stage scenery**. Requires the updated edition. <br/>![RCX-20261226-074726-653-3440x1440-00.png](docs/images/RCX-20261226-074726-653-3440x1440-00.png)![RCX-20261226-074735-857-3440x1440-00.png](docs/images/RCX-20261226-074735-857-3440x1440-00.png)|
+| **Xbox and keyboard** | Analog steering and triggers, adjustable vibration and configurable driving controls. |
+| **Georgian Rally** | Adds [Sabaduri Forest and Turtle Lake Uphill](#georgian-rally) as separate timed stages with solid trees. Works independently of **Stage scenery**. <br/>![RCX-20261226-074726-653-3440x1440-00.png](docs/images/RCX-20261226-074726-653-3440x1440-00.png)![RCX-20261226-074735-857-3440x1440-00.png](docs/images/RCX-20261226-074735-857-3440x1440-00.png)|
 
-**Original edition** users can choose the four graphics options. Setup disables the two options that depend on the updated launcher. See [supported game versions](#supported-game-versions) if your copy looks different.
+**Xbox and keyboard** is selected by default. To add both Georgian stages, check **Georgian Rally**. You can install either option on its own. See [supported game versions](#supported-game-versions) if your copy looks different.
 
 ### 4. Install and let setup finish
 
@@ -82,7 +82,7 @@ Reopen **RCX-Mod-Setup.exe** any time to see the installed upgrades, start the g
 
 - **Play ultrawide** runs `Rally.exe` at the saved game resolution, such as 3440 × 1440 or 5120 × 1440. For standard aspect ratios the button says **Play**. The resolution appears below the label.
 - **Play in 4K** runs `Rally4K.exe`. On an ultrawide screen, blank bars at the sides keep the 16:9 picture in proportion. Both modes center the menus.
-- **Georgian Rally** adds two courses under **Single Stage → Georgia** on the updated edition.
+- **Georgian Rally** adds two courses under **Single Stage → Georgia** on both editions.
 
 ### Scenery and effects
 
@@ -152,7 +152,7 @@ Restore puts back the original game files and display settings. If setup created
 | --- | --- |
 | **No game found** | Extract or install the game first. Click **Browse…** and select the game's `Rally.exe`. If you have several copies, check the selected folder carefully. |
 | **Check this folder** or a missing file | Check for `Mss32.dll`, `Data\Cars` and `Data\Levels`. Use a complete game folder. The mod does not supply missing game files. |
-| **Xbox and keyboard** or **Georgian Rally** is unavailable | Check the edition shown above the folder. Both options require the supported updated launcher. |
+| **Xbox and keyboard** or **Georgian Rally** is unavailable | On the original edition, use v3.3.5 or later. If an earlier mod is installed, restore the original files first, then select your upgrades. Check that setup recognizes the game folder. |
 | **Solid tree trunks** is unavailable | Select **Stage scenery**, then enable **Solid tree trunks**. Both Georgian stages always have solid trees. |
 | Unsupported launcher, archive or settings | Restore earlier mods or select a clean, matching copy. A matching filename or file size alone is insufficient. Keep your saves and backups. |
 | **Recovery needed** after an interruption | Leave `RCX Graphics Backup` intact. Close the game, reopen setup beside it and use **Restore original…** before playing or reinstalling. |
@@ -160,7 +160,9 @@ Restore puts back the original game files and display settings. If setup created
 
 ## Supported game versions
 
-Setup checks the launcher and the original files needed by your choices. The two editions have different game code. The original edition supports graphics and tree collisions. The updated edition supports every option. Modified launchers and other releases may be incompatible.
+Setup checks the launcher and the original files needed by your choices. The original and updated editions support all six options. Setup uses the controller bindings and stage layout that match your copy. Modified launchers and other releases may be incompatible.
+
+**Original CD edition** · Install the full game to your hard drive first. When setup recognizes the **Original CD edition**, the standard and 4K launchers can run without the disc. This also works if you clear all optional upgrades. **Restore original…** restores the original launcher and its CD requirement.
 
 <details>
 <summary>Check your original Rally.exe using PowerShell</summary>
@@ -174,6 +176,7 @@ Get-FileHash -LiteralPath .\Rally.exe -Algorithm SHA256
 | Edition | Size in bytes | Accepted SHA-256 |
 | --- | ---: | --- |
 | Updated | 851,968 | `66bc16017420ccab8a88731023036ed90920f1dcd455255d973400288ff59a1c` |
+| Original CD | 770,048 | `efc94948966ffe14b5dcfef6ea2b712db6f1e817b044dd0823c7425fa231a355` |
 | Original | 770,048 | `522e21b77cbb89a927a8126776210baacb01b47d721c69ffdda53a7e5d70d971` |
 | Original | 770,048 | `cb6064fa8b706cf1faaa2c0e28578d0dbdf1d8c0761b4d55783640ce717bcee7` |
 | Original | 770,048 | `09d93800a96a322f62550264feffc42491c46664b0cccee2dc0c761286dff4b0` |

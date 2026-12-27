@@ -19,6 +19,7 @@ from georgia import verify
 LANGUAGES = tuple(f'Data/{language}.txt'
                   for language in ('English', 'French', 'German', 'Italian', 'Spanish'))
 CONFIG = 'Data/xtreme.cfg'
+CD_LAUNCHER = 'efc94948966ffe14b5dcfef6ea2b712db6f1e817b044dd0823c7425fa231a355'
 KENYA = 'Data/Levels/Kenya2.rcx'
 RETAIL_KENYA = '6c986d5155ccddda7a5911e110383c528e7e0925ea8be43bdb683f21dd04899d'
 BACKUP = 'RCX Graphics Backup'
@@ -92,8 +93,6 @@ def upgrades(parts):
 def check_launcher(path, original, parts, ratio):
     """Check selected display features and reject edits to any other bytes."""
     classic = len(original) == 770048
-    if classic and ('controls' in parts or 'georgia' in parts):
-        raise ValueError('The classic launcher cannot use controls or Georgia')
     aspect, distance, renderer = ((0x912a0, 0x6127e, 0x9569e) if classic else
                                   (0xa12b0, 0x620cb, 0xa6116))
     changes = {
@@ -101,17 +100,27 @@ def check_launcher(path, original, parts, ratio):
         distance: struct.pack('<f', 2000),
         renderer: b'CreateRally8@4\0\0rcx8.dll\0',
     }
+    if hashlib.sha256(original).hexdigest() == CD_LAUNCHER:
+        # Only the disc edition starts with a drive-label query. Check both
+        # launchers reach initialization and all other bytes stay intact.
+        changes[0xe8a6] = bytes.fromhex('e9 0d 00 00 00')
     if not classic:
         # The updated edition's speed-dependent dust and snow lifetime.
         changes[0xa1d18] = struct.pack('<f', 3.6)
     if 'controls' in parts:
-        changes[0x110d0] = bytes.fromhex('e8 ac 4e 03 00')
-        changes[0x45f81] = bytes.fromhex('6a ff ff 15 44 12 4a 00 c3')
+        if classic:
+            changes[0xec32] = bytes.fromhex('e8 8a 8e 06 00')
+            changes[0x77ac1] = bytes.fromhex('6a ff ff 15 38 12 49 00 c3')
+        else:
+            changes[0x110d0] = bytes.fromhex('e8 ac 4e 03 00')
+            changes[0x45f81] = bytes.fromhex('6a ff ff 15 44 12 4a 00 c3')
     if 'georgia' in parts:
-        changes[0xb7c2c] = b'sabaduri1\0'
-        changes[0xb74f8 + 32] = struct.pack('<f', 6.166)
-        changes[0xb7c20] = b'turtlelk2\0'
-        changes[0xb74f8 + 60 + 32] = struct.pack('<f', 2.562)
+        first = 0xa739c if classic else 0xb7c2c
+        length = 0xa6c88 if classic else 0xb74f8 + 32
+        changes[first] = b'sabaduri1\0'
+        changes[length] = struct.pack('<f', 6.166)
+        changes[first - 12] = b'turtlelk2\0'
+        changes[length + 60] = struct.pack('<f', 2.562)
     data = bytearray(path.read_bytes())
     actual = hashlib.sha256(data).hexdigest()
     for start, required in changes.items():
@@ -228,9 +237,11 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--game', required=True, type=Path, help='Clean game folder to read')
     parser.add_argument('--classic-launcher', type=Path,
-                        help='Use a separate classic EXE for core, cars or mixed testing')
+                        help='Use a separate original edition launcher in the disposable copy')
     parser.add_argument('--classic-kenya', type=Path,
                         help='Use a separate retail Kenya2.rcx in the disposable copy')
+    parser.add_argument('--setup', type=Path, default=root/'outputs/RCX-Mod-Setup.exe',
+                        help='Installer to test, including a locally built preview')
     parser.add_argument('--restore-setup', type=Path, help='Optional second build for restore')
     parser.add_argument('--variant', choices=(*PARTS, *GROUPS), default='both',
                         help='both tests full installs, choices tests custom installs, all runs both groups')
@@ -238,11 +249,11 @@ if __name__ == '__main__':
     runs.add_argument('--normal-only', action='store_true', help='Skip interrupted restore tests')
     runs.add_argument('--interrupted-only', action='store_true', help='Skip normal restore tests')
     args = parser.parse_args()
-    setup = root/'outputs/RCX-Mod-Setup.exe'
+    setup = args.setup.resolve()
     variants = GROUPS.get(args.variant, (args.variant,))
     if args.classic_launcher:
-        if args.classic_launcher.stat().st_size != 770048 or args.variant not in ('core', 'cars', 'mixed'):
-            parser.error('Use a 770,048-byte --classic-launcher with --variant core, cars or mixed')
+        if args.classic_launcher.stat().st_size != 770048:
+            parser.error('Use a 770,048-byte --classic-launcher')
     for interrupted in (False, True):
         if (interrupted and args.normal_only) or (not interrupted and args.interrupted_only):
             continue

@@ -1,12 +1,12 @@
 // The shared Scottish form has the car ID in the track field. Read its
 // live country and local slot even after leaving the stage selector.
 static int geCourse(void){
-    if(!ge.enabled || FIELD(0x68ce70)!=2)return -1;
-    int slot=FIELD(0x68ce68);
+    if(!ge.enabled || GE_COUNTRY!=2)return -1;
+    int slot=GE_SLOT;
     return slot==4?0:slot==5 && ge.second?1:-1;
 }
 static BOOL geIntro(void){
-    return geCourse()>=0 && FIELD(0x61e9dc)==0x51;
+    return geCourse()>=0 && GE_SCREEN==0x51;
 }
 
 static IDirect3DTexture8 *gePoster(IDirect3DDevice8 *device,int course,UINT part){
@@ -92,7 +92,7 @@ static int gePanel(IDirect3DBaseTexture8 *base){
 
 static IDirect3DBaseTexture8 *geTexture(Dev *d,IDirect3DBaseTexture8 *base){
     if(!base || !ge.enabled)return base;
-    int screen=FIELD(0x61e9dc);
+    int screen=GE_SCREEN;
     BOOL menu=screen==0x57 || screen==0x58;
     if(!menu && screen!=0x51 && screen!=0x45 && screen!=0x43)return base;
     int course=geCourse();

@@ -1,4 +1,4 @@
-// Input adapter for the supported 32-bit Rally layout. The launcher requests
+// Input adapter for both supported 32-bit Rally layouts. The launcher requests
 // one update after each native DirectInput poll, before the simulation step.
 // All actions go to the game. No system events, hooks or background polling.
 #ifndef RCX_CONTROLS_H
@@ -17,6 +17,10 @@ static const struct { const char *name; BYTE action,pad,key; } bindings[PAD_COUN
     {"Reverse",12,12,VK_LCONTROL},{"CameraNext",13,10,'2'},{"CameraPrev",14,9,'1'},
     {"Pause",15,5,'P'},{"WheelChange",17,6,VK_RETURN}
 };
+// Original DirectInput inserts Reset Car at 13. Leave that action
+// assigned to the native keyboard and shift all later bindings by one.
+static int padAction(int id){return id+(id>=13 && rcxClassic());}
+static int padActionCount(void){return padAction(17)+1;}
 typedef struct {
     int enabled,custom,player;
     float dead,trigger,sensitivity,rumble;
@@ -98,18 +102,18 @@ typedef struct {
 _Static_assert(offsetof(PadDevice,buttons)==0x27c,"Build the RCX input adapter for x86");
 typedef struct {
     PadDevice device;
-    DWORD axes[18],saved[18];
-    BYTE buttons[18];
+    DWORD axes[19],saved[19];
+    BYTE buttons[19];
     WORD inhibit;
     int mode;
     BOOL click;
 } PadFrame;
 
 static DWORD padDeviceIndex(DWORD device){
-    DWORD count=RCX_FIELD(DWORD,0x6118bc);
-    DWORD offset=device-0x6118c0;
+    DWORD count=padDeviceCount();
+    DWORD offset=device-padDeviceBase();
     if(count>64 || offset>=count*0x280 || offset%0x280 ||
-       (RCX_FIELD(BYTE,device)&5)!=5 || RCX_FIELD(WORD,device+2)!=72)return 0;
+       (RCX_FIELD(BYTE,device)&5)!=5 || RCX_FIELD(WORD,device+2)!=4*padActionCount())return 0;
     return RCX_FIELD(BYTE,device+0x28);
 }
 
@@ -117,14 +121,14 @@ static unsigned padKeyboard(const PadConfig *c){
     unsigned keys=0;
     // Keep an existing legacy keyboard layout unless the player opted in.
     if(!c->custom){
-        DWORD count=RCX_FIELD(DWORD,0x6118bc);
+        DWORD count=padDeviceCount();
         for(DWORD j=0;j<count && count<=64;j++){
-            DWORD dev=0x6118c0+j*0x280;
+            DWORD dev=padDeviceBase()+j*0x280;
             if(padDeviceIndex(dev)!=0x13)continue;
             DWORD data=RCX_FIELD(DWORD,dev+0x27c);
-            if(data<0x10000 || data>UINT32_MAX-18)continue;
+            if(data<0x10000 || data>UINT32_MAX-padActionCount())continue;
             for(int i=0;i<PAD_COUNT;i++)
-                if(RCX_FIELD(BYTE,data+bindings[i].action)&1)keys|=1u<<i;
+                if(RCX_FIELD(BYTE,data+padAction(bindings[i].action))&1)keys|=1u<<i;
             return keys;
         }
     }
@@ -149,7 +153,7 @@ static DWORD padAxis(float v){
 }
 static void padBind(PadFrame *f,int id,BOOL enable){
     DWORD own=(DWORD)(uintptr_t)&f->device;
-    DWORD addr=0x61b8c8+4*id;
+    DWORD addr=RCX_ADDR(0x61b8c8,0x604ae8)+4*id;
     DWORD existing=RCX_FIELD(DWORD,addr);
     if(enable){
         if(existing!=own){
@@ -179,14 +183,15 @@ static void padStep(PadFrame *f,const PadConfig *c,const XINPUT_GAMEPAD *p,BOOL 
     f->device.header[0x28]=0x15;
     XINPUT_GAMEPAD pad={0};
     if(connected && mode!=PAD_OFF)pad=*p;
+    int pause=padAction(15),pedal=padAction(16);
     if(f->mode!=mode){
         if(f->mode!=PAD_OFF || replay || paused)f->inhibit|=pad.wButtons;
         // A held pause binding (including a keyboard key or trigger)
         // must not toggle the new mode again on its first tick.
-        BYTE heldPause=f->buttons[15]&1;
+        BYTE heldPause=f->buttons[pause]&1;
         memset(f->buttons,0,sizeof(f->buttons));
         if((race || paused) && (f->mode==PAD_RACE || f->mode==PAD_PAUSED))
-            f->buttons[15]=heldPause;
+            f->buttons[pause]=heldPause;
         f->mode=mode;
     }
     f->inhibit&=pad.wButtons;
@@ -211,9 +216,9 @@ static void padStep(PadFrame *f,const PadConfig *c,const XINPUT_GAMEPAD *p,BOOL 
     if(keys&((1u<<PAD_LEFT)|(1u<<PAD_RIGHT)))turn=0;
     if(keys&((1u<<PAD_GAS)|(1u<<PAD_BRAKE)))pedals=0;
     f->axes[0]=race?padAxis(turn):0;
-    f->axes[16]=race?padAxis(pedals):0;
+    f->axes[pedal]=race?padAxis(pedals):0;
     for(int i=0;i<PAD_COUNT;i++){
-        int id=bindings[i].action;
+        int id=padAction(bindings[i].action);
         BOOL held=(keys&(1u<<i))!=0;
         if(race || (paused && i==PAD_PAUSE)){
             if(i>=PAD_HANDBRAKE && v[c->pad[i]]>=.45f)held=TRUE;
@@ -230,7 +235,7 @@ static void padStep(PadFrame *f,const PadConfig *c,const XINPUT_GAMEPAD *p,BOOL 
         padReplay(p->wButtons,pad.wButtons);
     }
     padBind(f,0,connected && race);
-    padBind(f,16,connected && race);
+    padBind(f,pedal,connected && race);
     // Keep any duplicate DirectInput pedal axes from fighting XInput.
     padBind(f,3,connected && race);
     padBind(f,5,connected && race);
@@ -246,7 +251,15 @@ static void padInit(void){
     if(padReady || (uintptr_t)GetModuleHandleW(NULL)!=0x400000)return;
     const BYTE *exe=(const BYTE*)GetModuleHandleW(NULL);
     const IMAGE_NT_HEADERS *pe=(const IMAGE_NT_HEADERS*)(exe+((const IMAGE_DOS_HEADER*)exe)->e_lfanew);
-    if(pe->OptionalHeader.SizeOfImage<0x28ce78 ||
+    if(rcxClassic()){
+        // Validate the post-poll callback, selected-device table and
+        // absolute menu cursor before touching any original-edition state.
+        if(memcmp(exe+0xec2d,"\xe8\x4e\xee\xff\xff\xe8\x8a\x8e\x06\x00",10) ||
+           memcmp(exe+0x77ac1,"\x6a\xff\xff\x15\x38\x12\x49\x00\xc3",9) ||
+           memcmp(exe+0xd12a,"\x6a\x4c\x66\xc7\x43\x02\x4c\x00",8) ||
+           memcmp(exe+0xd72b,"\xc1\xe9\x10\x8b\x04\x8d\xe8\x4a\x60\x00",10) ||
+           memcmp(exe+0xe0d0,"\xa1\x54\x4b\x60\x00\x89\x01\x8b\x0d\x58\x4b\x60\x00",13))return;
+    }else if(pe->OptionalHeader.SizeOfImage<0x28ce78 ||
        memcmp(exe+0x110cb,"\xe8\x00\xef\xff\xff\xe8\xac\x4e\x03\x00",10) ||
        memcmp(exe+0x45f81,"\x6a\xff\xff\x15\x44\x12\x4a\x00\xc3",9) ||
        memcmp(exe+0xb7c74,"scottish2",10) || memcmp(exe+0xa6116,"CreateRally8@4",14))return;
@@ -270,9 +283,9 @@ static void padPoll(void){
     DWORD pid=0,now=GetTickCount();
     HWND fg=GetForegroundWindow();
     if(fg)GetWindowThreadProcessId(fg,&pid);
-    int screen=RCX_FIELD(int,0x61e9dc);
+    int screen=RCX_FIELD(int,RCX_ADDR(0x61e9dc,0x607a0c));
     BOOL racing=screen==4 || screen==0x41;
-    int mode=racing?(RCX_FIELD(int,0x6260d4)?PAD_PAUSED:PAD_RACE):PAD_MENU;
+    int mode=racing?(RCX_FIELD(int,RCX_ADDR(0x6260d4,0x60c1d0))?PAD_PAUSED:PAD_RACE):PAD_MENU;
     if(pid!=GetCurrentProcessId() || IsIconic(fg))mode=PAD_OFF;
     XINPUT_GAMEPAD pad={0};
     int player=0;

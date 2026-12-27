@@ -21,7 +21,7 @@ public sealed class ModEngine {
         return version==GeorgiaVersion || version==TreesGeorgia || version==LegacyGeorgia;
     }
     const string Modular="RCX 3.0";
-    const string CurrentVersion="RCX 3.3.3";
+    const string CurrentVersion="RCX 3.3.5";
     // Keep the installed file list and hashes specific to each release.
     // Before 3.2.7 non-Georgian setups shared the 3.0 stamp. All new
     // setups need a version so restore can reproduce both launcher layouts.
@@ -39,6 +39,8 @@ public sealed class ModEngine {
         {"RCX 3.3.0","previous330"},
         {"RCX 3.3.1","manifest"},
         {"RCX 3.3.2","manifest"},
+        {"RCX 3.3.3","manifest"},
+        {"RCX 3.3.4","manifest"},
         {CurrentVersion,"manifest"}
     };
     static Parts ReadParts(string[] stamp){
@@ -96,7 +98,11 @@ public sealed class ModEngine {
         return directory;
     }
     public static string Inspect(string folder,out bool classic){
-        classic=false;
+        bool cd;
+        return Inspect(folder,out classic,out cd);
+    }
+    internal static string Inspect(string folder,out bool classic,out bool cd){
+        classic=cd=false;
         try{
             string exe=Path.Combine(folder,"Rally.exe");
             if(!File.Exists(exe))return "Extract the game first and select its Rally.exe.";
@@ -106,6 +112,7 @@ public sealed class ModEngine {
             if(new FileInfo(exe).Length<=1000000){
                 string hash=Assets.Hash(exe);
                 classic=Assets.Classic(hash);
+                cd=hash==Assets.OriginalCD;
                 if(hash==Assets.BaseHash || classic)return null;
             }
             return "Unsupported Rally.exe. Select a clean, compatible game folder. See the installation guide for supported versions.";
@@ -234,8 +241,6 @@ public sealed class ModEngine {
         bool classic;
         string error=Inspect(root,out classic);
         Require(error==null,error);
-        Require(!classic || (choice&(Parts.Georgia|Parts.Controls))==0,
-                "This original edition supports graphics upgrades. Controls and Georgian Rally require the updated game.");
         Require(!File.Exists(settings) || new FileInfo(settings).Length==88,
                 @"Data\xtreme.cfg has an unknown format. Keep a copy and select a clean game folder.");
         var size=Screen.PrimaryScreen.Bounds;

@@ -1,13 +1,18 @@
 // The race controller gives us the surface even for installs without scenery.
-// Use the rendered terrain only as a fallback on the older game layout.
+// Use the rendered terrain only as a fallback if the game layout cannot be verified.
 static BOOL driveLayout(void){
     if(!vehicleLayout())return FALSE;
     const BYTE *exe=(const BYTE*)GetModuleHandleW(NULL);
     const IMAGE_NT_HEADERS *pe=(const IMAGE_NT_HEADERS*)(exe+((const IMAGE_DOS_HEADER*)exe)->e_lfanew);
-    return pe->OptionalHeader.SizeOfImage>=0x28ce78 &&
-        !memcmp(exe+0x53150,"\xb8\x20\xce\x68\x00\xc3",6) &&
-        !memcmp(exe+0x651d4,"\x8b\x50\x54\x8b\x48\x50",6) &&
-        !memcmp(exe+0x7fc90,"\xa1\xe4\x24\x68\x00\x85\xc0",7) &&
+    if(!courseLayout(exe,pe->OptionalHeader.SizeOfImage))return FALSE;
+    if(rcxClassic()){
+        return !memcmp(exe+0x7f620,"\xa1\x74\x85\x66\x00\x85\xc0",7) &&
+            !memcmp(exe+0x7f630,"\xd9\x04\x8d\x60\x3d\x65\x00",7) &&
+            !memcmp(exe+0x32c00,"\xa1\x10\x72\x60\x00\xc3",6) &&
+            !memcmp(exe+0x7e910,"\xa1\x58\x3d\x65\x00\x85\xc0",7) &&
+            !memcmp(exe+0x5a436,"\xa1\xec\x85\x4a\x00",5);
+    }
+    return !memcmp(exe+0x7fc90,"\xa1\xe4\x24\x68\x00\x85\xc0",7) &&
         !memcmp(exe+0x7fca0,"\xd9\x04\x8d\xd0\xdc\x66\x00",7) &&
         !memcmp(exe+0x343f0,"\xa1\x08\xe2\x61\x00\xc3",6) &&
         !memcmp(exe+0x7ef80,"\xa1\xc8\xdc\x66\x00\x85\xc0",7);
@@ -23,7 +28,7 @@ static void driveFrame(Dev *d){
     if(d->liveCar){
         DWORD mask=racingCourse();
         for(;mask;mask>>=1)course++;
-        replay=course && FIELD(0x61e208)==1 && FIELD(0x66dcc8)!=0;
+        replay=course && FIELD(RCX_ADDR(0x61e208,0x607210))==1 && FIELD(RCX_ADDR(0x66dcc8,0x653d58))!=0;
     }else if(terrain)course=v->number;
     else if(d->world>65 || paused)course=d->dirt.course;
 
@@ -47,10 +52,10 @@ static void driveFrame(Dev *d){
 
     float volume=0;
     BOOL cockpit=FALSE;
-    if(live && FIELD(0x6824e4)){
+    if(live && FIELD(RCX_ADDR(0x6824e4,0x668574))){
         // Match the native effects channel and camera selection.
-        volume=RCX_FIELD(float,0x66dcd0);
-        int camera=FIELD(0x4b8e7c);
+        volume=RCX_FIELD(float,RCX_ADDR(0x66dcd0,0x653d60));
+        int camera=FIELD(RCX_ADDR(0x4b8e7c,0x4a85ec));
         cockpit=camera==4 || camera==5;
     }
     motorFrame(&d->audio,live?&car:NULL,volume,cockpit);

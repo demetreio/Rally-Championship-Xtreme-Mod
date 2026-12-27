@@ -6,6 +6,9 @@
 #define RCX_GEORGIA
 #endif
 static int *testField(unsigned address);
+#ifndef RCX_TEST_CLASSIC
+#define RCX_TEST_CLASSIC 0
+#endif
 #define FIELD(address) (*testField(address))
 #include "renderer/rcx.c"
 
@@ -18,9 +21,21 @@ static void __fastcall countClick(DWORD sample,DWORD flags){
     ++clickCount;
 }
 static int *testField(unsigned address){
-    if(address>=0x4b7154 && address<0x4b7154+60*36 && (address-0x4b7154)%60==0)
-        return &testFlags[(address-0x4b7154)/60];
+    const unsigned flags=RCX_TEST_CLASSIC?0x4a68c4:0x4b7154;
+    if(address>=flags && address<flags+60*36 && (address-flags)%60==0)
+        return &testFlags[(address-flags)/60];
     switch(address){
+#if RCX_TEST_CLASSIC
+        case 0x668574:return &audioReady;
+        case 0x69f828:return &clickSample;
+        case 0x607a0c:return &testScreen;
+        case 0x672d50:return &testCountry;
+        case 0x672d48:return &testSlot;
+        case 0x6079ec:return &testTrack;
+        case 0x672d54:return &testActiveSlot;
+        case 0x60ba4c:return &testRecordSlot;
+        case 0x60ba48:return &testMenuCountry;
+#else
         case 0x6824e4:return &audioReady;
         case 0x6b9948:return &clickSample;
         case 0x61e9dc:return &testScreen;
@@ -30,6 +45,7 @@ static int *testField(unsigned address){
         case 0x68ce74:return &testActiveSlot;
         case 0x622a0c:return &testRecordSlot;
         case 0x622a08:return &testMenuCountry;
+#endif
         default:fprintf(stderr,"Unexpected menu field %x\n",address);exit(1);
     }
 }
@@ -321,12 +337,36 @@ static DWORD checkDraw(Dev *d,UINT w,UINT h){
     FREECOM(dst);FREECOM(before);
     return digest;
 }
+// Check a generated launcher as data. Use -DRCX_TEST_CLASSIC=1 for retail.
+static void checkLauncher(const char *path){
+    size_t size=RCX_TEST_CLASSIC?770048:851968;
+    BYTE *exe=malloc(size);
+    FILE *f=fopen(path,"rb");
+    CHECK(exe && f && fread(exe,1,size,f)==size && fgetc(f)==EOF);
+    fclose(f);
+    const IMAGE_DOS_HEADER *dos=(const IMAGE_DOS_HEADER*)exe;
+    CHECK(dos->e_magic==IMAGE_DOS_SIGNATURE && (size_t)dos->e_lfanew<=size-sizeof(IMAGE_NT_HEADERS));
+    const IMAGE_NT_HEADERS *pe=(const IMAGE_NT_HEADERS*)(exe+dos->e_lfanew);
+    CHECK(pe->Signature==IMAGE_NT_SIGNATURE);
+    CHECK(courseLayout(exe,pe->OptionalHeader.SizeOfImage));
+    CHECK(geStandaloneCount(exe)==2);
+    CHECK(geClickHandler(exe)==(GePlaySample)(exe+(RCX_TEST_CLASSIC?0x7f3d0:0x7fa40)));
+    exe[RCX_TEST_CLASSIC?0x3b0f4:0x3cacd]^=1;
+    CHECK(!geClickHandler(exe));
+    exe[RCX_TEST_CLASSIC?0xa7390:0xb7c20]='s';
+    CHECK(geStandaloneCount(exe)==1);
+    exe[RCX_TEST_CLASSIC?0x58e36:0x59d36]^=1;
+    CHECK(!geStandaloneCount(exe));
+    free(exe);
+    puts("Passed Georgian stage table, menu and sound checks on the supplied launcher.");
+}
 int main(int argc,char **argv){
     checkSelection();
     checkRallyCalendar();
     checkScenery();
     puts("Passed Georgian tabs, selection sound events, keyboard, launch hotspot, stock selection and course masks.");
     if(argc==2 && !strcmp(argv[1],"--logic"))return 0;
+    if(argc==3 && !strcmp(argv[1],"--launcher")){checkLauncher(argv[2]);return 0;}
     CHECK(argc==1 || (argc==2 && !strcmp(argv[1],"--legacy")));
     HWND window=CreateWindowA("STATIC","Intro test",WS_POPUP,0,0,64,64,NULL,NULL,GetModuleHandleA(NULL),NULL);
     CHECK(window);

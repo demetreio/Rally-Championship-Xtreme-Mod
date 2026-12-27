@@ -2,6 +2,7 @@
 // replaced when changing stages. Never cache either pointer between polls.
 #ifndef RCX_TELEMETRY_H
 #define RCX_TELEMETRY_H
+#include "layout.h"
 #include <windows.h>
 #include <stdint.h>
 #include <math.h>
@@ -24,6 +25,13 @@ static BOOL vehicleLayout(void){
     const BYTE *exe=(const BYTE*)GetModuleHandleW(NULL);
     if((uintptr_t)exe!=0x400000)return FALSE;
     const IMAGE_NT_HEADERS *pe=(const IMAGE_NT_HEADERS*)(exe+((const IMAGE_DOS_HEADER*)exe)->e_lfanew);
+    if(rcxClassic()){
+        return pe->OptionalHeader.SizeOfImage>=0x207184 &&
+            !memcmp(exe+0x2fd45,"\xb9\x80\x71\x60\x00\x8b\xfa\xe8\x5f\xe6\x02\x00",12) &&
+            !memcmp(exe+0x5e3b0,"\x8b\x01\x8b\x40\x04\xc3",6) &&
+            !memcmp(exe+0x26567,"\xd9\x46\x3c\xd8\xa6\x88\x00\x00\x00",9) &&
+            !memcmp(exe+0x2befa,"\x8b\x43\x20\x8b\x90\x30\x06\x00\x00",9);
+    }
     return pe->OptionalHeader.SizeOfImage>=0x21e174 &&
         !memcmp(exe+0x31567,"\xb9\x70\xe1\x61\x00\xe8\x4f\xf3\xfd\xff",10) &&
         !memcmp(exe+0x28575,"\xd9\x46\x3c\xd8\xa6\x88\x00\x00\x00",9) &&
@@ -77,7 +85,7 @@ static BOOL vehicleRead(VehicleState *out){
     if(!supported)return FALSE;
 
     // Same first local driver as the game (0x4315a0). Skip ghost/AI cars.
-    DWORD car=0x61e170;
+    DWORD car=RCX_ADDR(0x61e170,0x607180);
     for(int i=0;i<32;i++){
         DWORD link=RCX_FIELD(DWORD,car);
         if(!vehicleReadable(link,8))return FALSE;

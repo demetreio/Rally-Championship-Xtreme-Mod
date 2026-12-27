@@ -55,8 +55,10 @@ internal static class Options {
 internal sealed partial class Assets : IDisposable {
     internal const string BaseHash="66bc16017420ccab8a88731023036ed90920f1dcd455255d973400288ff59a1c";
     // Retail and updated launchers have different layouts. Match the complete
-    // input before choosing offsets. The original build supports graphics only.
+    // input before choosing offsets for the renderer, course table or input loop.
+    internal const string OriginalCD="efc94948966ffe14b5dcfef6ea2b712db6f1e817b044dd0823c7425fa231a355";
     static readonly Dictionary<string,string> classic=new Dictionary<string,string>{
+        {OriginalCD,"22f9bfd3f1cac357ab31d53711fe9d5b41b736b2128b3274810fd12639701382"},
         {"522e21b77cbb89a927a8126776210baacb01b47d721c69ffdda53a7e5d70d971",
          "187505942197b9714b45cac566446d93d5aba70968eb1c90e6dbd40fc18fe0b8"},
         {"cb6064fa8b706cf1faaa2c0e28578d0dbdf1d8c0761b4d55783640ce717bcee7",
@@ -176,12 +178,52 @@ internal sealed partial class Assets : IDisposable {
         Put(cfg,48,BitConverter.GetBytes(400));
         return cfg;
     }
+    // Immediately after the native DirectInput poll both games call a no-op.
+    // Leave the return instruction in place for other callers. Route only
+    // this frame callback through the already installed renderer import.
+    static byte[] ControllerCallback(bool retail){
+        return retail ? new byte[]{0x6a,0xff,0xff,0x15,0x38,0x12,0x49,0,0xc3}
+                      : new byte[]{0x6a,0xff,0xff,0x15,0x44,0x12,0x4a,0,0xc3};
+    }
+    static bool ControllerLayout(byte[] exe,bool retail,bool installed){
+        int call=retail?0xec32:0x110d0, empty=retail?0x77ac0:0x45f80;
+        if(exe.Length!=(retail?770048:851968) || exe[call]!=0xe8 || exe[empty]!=0xc3 ||
+           BitConverter.ToInt32(exe,call+1)!=empty-(call+5)+(installed?1:0))return false;
+        if(installed){
+            var callback=ControllerCallback(retail);
+            return exe.Skip(empty+1).Take(callback.Length).SequenceEqual(callback);
+        }
+        return exe[call-5]==0xe8 && BitConverter.ToInt32(exe,call-4)==(retail?0xda80:0xffd0)-call &&
+               exe.Skip(empty+1).Take(15).All(b=>b==0x90);
+    }
+    internal static bool HasControls(byte[] exe){
+        return ControllerLayout(exe,exe.Length==770048,true);
+    }
+    static void AddControls(byte[] exe,bool retail){
+        if(!ControllerLayout(exe,retail,false))throw new InvalidDataException("Unknown game input layout.");
+        exe[retail?0xec33:0x110d1]++;
+        Put(exe,retail?0x77ac1:0x45f81,ControllerCallback(retail));
+        if(!HasControls(exe))throw new InvalidDataException("Controller callback verification failed.");
+    }
+    static void AddOriginalCourses(byte[] exe){
+        // The original edition keeps its two unused Scottish records at
+        // different addresses, but uses the same IDs and 60-byte stride.
+        for(int i=0;i<2;i++){
+            int record=0xa68a8+(16+i)*60, name=i==0?0xa739c:0xa7390;
+            if(BitConverter.ToInt32(exe,record)!=16+i ||
+               BitConverter.ToInt32(exe,record+4)!=0x400000+name ||
+               Encoding.ASCII.GetString(exe,name,10)!=(i==0?"scottish5\0":"scottish6\0"))
+                throw new InvalidDataException("Unknown original edition stage table.");
+            Put(exe,name,Encoding.ASCII.GetBytes(i==0?"sabaduri1\0":"turtlelk2\0"));
+            Put(exe,record+32,BitConverter.GetBytes(i==0?6.166f:2.562f));
+        }
+    }
     internal void SetDisplay(byte[] original,byte[] config,int width,int height,bool controls,bool tyrePlumes) {
         bool missing=config==null;
         if(missing)config=NewConfig();
         string launcherHash=Hash(original);
         bool retail=Classic(launcherHash);
-        if((launcherHash!=BaseHash && !retail) || (retail && (Georgian || controls)) ||
+        if((launcherHash!=BaseHash && !retail) ||
            config.Length!=88 || BitConverter.ToInt32(config,0)!=12)
             throw new InvalidDataException("Unsupported Rally.exe or Data\\xtreme.cfg. Choose the supported unmodified game folder.");
         if(width<1024 || height<720 || width>8192 || height>8192 || width<height)
@@ -198,14 +240,27 @@ internal sealed partial class Assets : IDisposable {
                 byte[] exe=(byte[])original.Clone();
                 if(!four)f.Before=launcherHash;
                 if(retail){
+                    // The full CD install has all of its media under Data. Only this
+                    // exact build still queries the old drive label at startup.
+                    // Continue at the first normal initialization call on both paths.
+                    if(launcherHash==OriginalCD){
+                        const int media=0xe8a6, init=0xe8b8;
+                        if(exe[media]!=0xe8 || BitConverter.ToInt32(exe,media+1)!=0xe750-(media+5) ||
+                           exe[init]!=0xe8)
+                            throw new InvalidDataException("Unknown CD edition startup layout.");
+                        exe[media]=0xe9;
+                        Put(exe,media+1,BitConverter.GetBytes(init-(media+5)));
+                    }
                     Put(exe,0x6127e,BitConverter.GetBytes(2000.0f));
                     Put(exe,0x912a0,BitConverter.GetBytes(four?16f/9:width/(float)height));
                     Put(exe,0x9569e,Encoding.ASCII.GetBytes("CreateRally8@4\0\0"));
                     Put(exe,0x956ae,Encoding.ASCII.GetBytes("rcx8.dll\0"));
+                    if(four && Hash(exe)!=classic[launcherHash])
+                        throw new InvalidDataException("Original edition 4K verification failed.");
+                    if(Georgian)AddOriginalCourses(exe);
+                    if(controls)AddControls(exe,true);
                     Launchers.Add(f.Name,exe);
                     f.After=Hash(exe);
-                    if(four && f.After!=classic[launcherHash])
-                        throw new InvalidDataException("Original edition 4K verification failed.");
                     continue;
                 }
                 Put(exe,0x620cb,BitConverter.GetBytes(2000.0f));
@@ -231,16 +286,7 @@ internal sealed partial class Assets : IDisposable {
                         throw new InvalidDataException("Georgian Rally launcher verification failed.");
                 }
                 if(controls){
-                    // The verified executable polls DirectInput and then calls
-                    // an empty frame callback. The other callers of that
-                    // routine must keep their original return instruction.
-                    if(exe[0x110d1]!=0xab || exe[0x45f80]!=0xc3 ||
-                       exe.Skip(0x45f81).Take(15).Any(b=>b!=0x90))
-                        throw new InvalidDataException("Unknown game input layout.");
-                    exe[0x110d1]=0xac;
-                    // Request controls via the existing mod entry point
-                    // (SDK -1). All ordinary Direct3D calls are unchanged.
-                    Put(exe,0x45f81,new byte[]{0x6a,0xff,0xff,0x15,0x44,0x12,0x4a,0,0xc3});
+                    AddControls(exe,false);
                     f.After=Hash(exe);
                     if(four || (width==3440 && height==1440)){
                         string expected=Georgian && !singleStage?

@@ -4,18 +4,29 @@
 #define RCX_PAD_MENU_H
 #include <stdint.h>
 #include <xinput.h>
+#include "layout.h"
 
 #ifndef RCX_FIELD
 #define RCX_FIELD(type,addr) (*(volatile type *)(uintptr_t)(addr))
 #endif
 
+// Only fixed addresses vary by edition. Device pointers and offsets
+// within each native 0x280-byte DirectInput record use the same format.
+static DWORD padDeviceCount(void){return RCX_FIELD(DWORD,RCX_ADDR(0x6118bc,0x5faadc));}
+static DWORD padDeviceBase(void){return RCX_ADDR(0x6118c0,0x5faae0);}
+static DWORD padDirections(void){
+    DWORD buttons=RCX_FIELD(DWORD,RCX_ADDR(0x6118b4,0x5faad4));
+    return buttons==RCX_ADDR(0x61b8c0,0x604ae0) &&
+           RCX_FIELD(DWORD,RCX_ADDR(0x611890,0x5faab0))==4?buttons:0;
+}
+
 // Only use the enumerated raw keyboard (type 0) or mouse (type 2).
 // The controls dialog may recreate them, so never cache their pointers.
 static DWORD padMenuRaw(int mouse, unsigned key){
-    DWORD count=RCX_FIELD(DWORD,0x6118bc);
-    DWORD index=RCX_FIELD(DWORD,mouse?0x4a8134:0x4a8130);
+    DWORD count=padDeviceCount();
+    DWORD index=RCX_FIELD(DWORD,RCX_ADDR(0x4a8130,0x497140)+(mouse?4:0));
     if(count>64 || index>=count)return 0;
-    DWORD dev=0x6118c0+index*0x280;
+    DWORD dev=padDeviceBase()+index*0x280;
     if((RCX_FIELD(BYTE,dev)&5)!=1 || RCX_FIELD(BYTE,dev+1)!=(mouse?2:0) ||
        RCX_FIELD(WORD,dev+2)!=(mouse?20:256))return 0;
     DWORD n=RCX_FIELD(DWORD,dev+0x258);
@@ -39,7 +50,8 @@ static void padMenuBit(DWORD address,WORD mask,WORD down,WORD edge){
 
 static void padMenuMove(float x,float y,DWORD elapsed){
     static float rx,ry;
-    float w=RCX_FIELD(float,0x4b1100),h=RCX_FIELD(float,0x4b1104);
+    DWORD size=RCX_ADDR(0x4b1100,0x4a01d0);
+    float w=RCX_FIELD(float,size),h=RCX_FIELD(float,size+4);
     if(!(w>=1 && h>=1 && w<=16384 && h<=16384 &&
          x>=-1 && x<=1 && y>=-1 && y<=1) || x*x+y*y<.01f){
         rx=ry=0;
@@ -53,12 +65,13 @@ static void padMenuMove(float x,float y,DWORD elapsed){
     int dx=(int)rx,dy=(int)ry;
     rx-=dx;ry-=dy;
     if(!dx && !dy)return;
-    int px=RCX_FIELD(int,0x61b930),py=RCX_FIELD(int,0x61b934);
+    DWORD cursor=RCX_ADDR(0x61b930,0x604b54);
+    int px=RCX_FIELD(int,cursor),py=RCX_FIELD(int,cursor+4);
     if(px<0 || px>=w)px=(int)(w*.5f);
     if(py<0 || py>=h)py=(int)(h*.5f);
     px+=dx;py+=dy;
-    RCX_FIELD(int,0x61b930)=px<0?0:px>=w?(int)w-1:px;
-    RCX_FIELD(int,0x61b934)=py<0?0:py>=h?(int)h-1:py;
+    RCX_FIELD(int,cursor)=px<0?0:px>=w?(int)w-1:px;
+    RCX_FIELD(int,cursor+4)=py<0?0:py>=h?(int)h-1:py;
 }
 
 static BOOL padMenu(BOOL active,WORD buttons,float x,float y,BOOL paused,DWORD now){
@@ -76,8 +89,9 @@ static BOOL padMenu(BOOL active,WORD buttons,float x,float y,BOOL paused,DWORD n
         padMenuBit(padMenuRaw(0,1),XINPUT_GAMEPAD_B,down,edge);
         padMenuBit(padMenuRaw(0,0x1c),XINPUT_GAMEPAD_START,down,edge);
         // The game's four direction bytes use the XInput D-pad bit order.
-        if(RCX_FIELD(DWORD,0x6118b4)==0x61b8c0 && RCX_FIELD(DWORD,0x611890)==4)
-            for(unsigned i=0;i<4;i++)padMenuBit(0x61b8c0+i,(WORD)(1u<<i),down,edge);
+        DWORD directions=padDirections();
+        if(directions)
+            for(unsigned i=0;i<4;i++)padMenuBit(directions+i,(WORD)(1u<<i),down,edge);
     }
     previous=down;
     return (down&XINPUT_GAMEPAD_A)!=0;

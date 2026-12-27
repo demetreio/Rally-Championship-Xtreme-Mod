@@ -1,4 +1,5 @@
-// Georgian Rally extension for the one supported 32-bit menu layout.
+// Georgian Rally extension for the original and updated 32-bit menu layouts.
+#include "layout.h"
 // The original game allocates 36 track records. IDs 16 and 17 have no stock courses.
 // Keep the original country and stage handlers, including their transition
 // to the car screen. This module is compiled only for the separate profile.
@@ -16,6 +17,15 @@ typedef struct {
     float x,y;
 } GeorgianMenu;
 static GeorgianMenu ge;
+// These live fields are shared between the selector, the loading artwork
+// and the explicit Single Stage launch. Addresses differ for each edition.
+#define GE_COUNTRY FIELD(RCX_ADDR(0x68ce70,0x672d50))
+#define GE_SLOT    FIELD(RCX_ADDR(0x68ce68,0x672d48))
+#define GE_TRACK   FIELD(RCX_ADDR(0x61e9bc,0x6079ec))
+#define GE_SCREEN  FIELD(RCX_ADDR(0x61e9dc,0x607a0c))
+#define GE_PHASE   FIELD(RCX_ADDR(0x61e9c4,0x6079f4))
+#define GE_MODE    FIELD(RCX_ADDR(0x68ce4c,0x672d2c))
+#define GE_PAGE    FIELD(RCX_ADDR(0x61e9d8,0x607a08))
 static void geBeforePointer(Dev*d,int screen);
 #include "georgia_art.h"
 static void geRelease(void){
@@ -53,10 +63,17 @@ static BOOL geButton(IDirect3DDevice8 *r,int i){
 // progression. Records 16 and 17 live directly after Scotland's four stages.
 // Validate the six-slot table layout and only reserve our own records.
 static unsigned geStandaloneCount(const BYTE *exe){
-    if(memcmp(exe+0x59d36,"\x8d\x04\x85\x38\x71\x4b\x00",7) ||
-       memcmp(exe+0x59a58,"\x0f\xbe\x40\x1c\x83\xe0\x01",7) ||
-       memcmp(exe+0xb7c74,"scottish2",10) || memcmp(exe+0xb7c2c,"sabaduri1",10))return 0;
-    return !memcmp(exe+0xb7c20,"turtlelk2",10)?2:1;
+    // Check table accessor, eligibility test and stage selector before
+    // touching either the calendar or the registered widgets.
+    if(rcxClassic()){
+        if(memcmp(exe+0x58e36,"\x8d\x04\x85\xa8\x68\x4a\x00",7) ||
+           memcmp(exe+0x3a84f,"\xba\xe0\xf7\x49\x00",5))return 0;
+    }else if(memcmp(exe+0x59d36,"\x8d\x04\x85\x38\x71\x4b\x00",7) ||
+             memcmp(exe+0x3c20f,"\xba\x10\x07\x4b\x00",5))return 0;
+    if(memcmp(exe+RCX_ADDR(0x59a58,0x58b78),"\x0f\xbe\x40\x1c\x83\xe0\x01",7) ||
+       memcmp(exe+RCX_ADDR(0x3c244,0x3a875),"\x8b\x53\x48\x8b\x4b\x50",6) ||
+       memcmp(exe+RCX_ADDR(0xb7c2c,0xa739c),"sabaduri1",10))return 0;
+    return !memcmp(exe+RCX_ADDR(0xb7c20,0xa7390),"turtlelk2",10)?2:1;
 }
 
 static void geSeparateStages(unsigned count){
@@ -64,7 +81,7 @@ static void geSeparateStages(unsigned count){
     // routines. Explicit Single Stage loads resolve the ID and filename
     // directly. Preserve both, plus all other flags, even on a rescan.
     for(unsigned i=0;i<count;i++){
-        unsigned flags=0x4b7138+60*(16+i)+28;
+        unsigned flags=RCX_ADDR(0x4b7138,0x4a68a8)+60*(16+i)+28;
         if(FIELD(flags)&1){
             FIELD(flags)&=~1;
             trace("Georgian Rally: excluded course %u from automatic progression",16+i);
@@ -72,17 +89,25 @@ static void geSeparateStages(unsigned count){
     }
 }
 
+// Bind Click 2 only if both the Single Stage handler and its mixer stub match.
+static GePlaySample geClickHandler(const BYTE *exe){
+    const BYTE *stub=exe+RCX_ADDR(0x7fa40,0x7f3d0);
+    const char *call=RCX_ADDR("\x8b\x0d\x48\x99\x6b\x00\x33\xd2\xe8\x66\x2f\x04\x00",
+                              "\x8b\x0d\x28\xf8\x69\x00\x33\xd2\xe8\xcf\x42\x04\x00");
+    if(memcmp(exe+RCX_ADDR(0x3cacd,0x3b0f4),call,13) ||
+       memcmp(stub,"\x6a\x00\xe8\xc9\xfd\xff\xff\xc3",8))return NULL;
+    return (GePlaySample)stub;
+}
+
 static BOOL geLoad(IDirect3DDevice8 *r){
     const BYTE *exe=(const BYTE*)GetModuleHandleA(NULL);
     if((uintptr_t)exe!=0x400000)return FALSE;
+    const IMAGE_NT_HEADERS *pe=(const IMAGE_NT_HEADERS*)(exe+((const IMAGE_DOS_HEADER*)exe)->e_lfanew);
+    if(!courseLayout(exe,pe->OptionalHeader.SizeOfImage))return FALSE;
     ge.standalone=geStandaloneCount(exe);
     if(!ge.standalone || GetFileAttributesA("Levels\\sabaduri1.rcx")==INVALID_FILE_ATTRIBUTES)return FALSE;
     for(int i=0;i<3;++i)if(!geButton(r,i))return FALSE;
-    // The stock Single Stage handler plays Click 2 through RCX's own mixer.
-    // Only bind it on the known x86 call site and matching playback stub.
-    if(!memcmp((const void*)0x43cacd,"\x8b\x0d\x48\x99\x6b\x00\x33\xd2\xe8\x66\x2f\x04\x00",13) &&
-       !memcmp((const void*)0x47fa40,"\x6a\x00\xe8\xc9\xfd\xff\xff\xc3",8))
-        ge.playSample=(GePlaySample)0x47fa40;
+    ge.playSample=geClickHandler(exe);
     geButton(r,4); // Only needed on drivers that convert the cursor texture.
     trace("Georgian Rally: optional course 16 / Sabaduri Forest");
     // Older single-course profiles have neither the new slot nor its card.
@@ -158,9 +183,9 @@ static void geDraw(Dev*d,BOOL highlight,float mx,float my,BOOL intro){
 // Controller offsets +48 and +54 mirror the current local course, +50 the
 // country bank. Selecting any existing rally returns to ordinary controls.
 static void geSelect(int country,int local){
-    FIELD(0x68ce70)=FIELD(0x622a08)=country;
-    FIELD(0x68ce68)=FIELD(0x68ce74)=FIELD(0x622a0c)=local;
-    FIELD(0x61e9bc)=country*6+local;
+    GE_COUNTRY=FIELD(RCX_ADDR(0x622a08,0x60ba48))=country;
+    GE_SLOT=FIELD(RCX_ADDR(0x68ce74,0x672d54))=FIELD(RCX_ADDR(0x622a0c,0x60ba4c))=local;
+    GE_TRACK=country*6+local;
 }
 // The menu uses 800 x 600 design coordinates. A click on empty space
 // between countries must not cancel the selection.
@@ -175,12 +200,13 @@ static BOOL geCountryHit(float x,float y){
 // current form's registered widgets, never pointers from a previous page.
 static void geStageControls(BOOL mask){
     if(!mask && !ge.masked)return;
-    if(FIELD(0x61e524)!=0x4b0710)return;
-    int n=FIELD(0x61e52c);
+    const int stageDefs=RCX_ADDR(0x4b0710,0x49f7e0);
+    if(FIELD(RCX_ADDR(0x61e524,0x607550))!=stageDefs)return;
+    int n=FIELD(RCX_ADDR(0x61e52c,0x607558));
     if(n<4 || n>127)return;
     for(int i=1;i<4;i++){
-        uintptr_t def=0x4b0710+i*20;
-        if(FIELD(0x6b9a40+4*(n-4+i))!=(int)def)continue;
+        uintptr_t def=stageDefs+i*20;
+        if(FIELD(RCX_ADDR(0x6b9a40,0x69f920)+4*(n-4+i))!=(int)def)continue;
         uintptr_t item=(uintptr_t)FIELD(def+16);
         if(!item || FIELD(item+0xbc)!=8 || FIELD(item+0xc8)!=FIELD(def+12) ||
            memcmp((const char*)(item+12),"Stage",5)!=0 || *(char*)(item+17)!='1'+i)continue;
@@ -203,12 +229,12 @@ static int geTab(float x,float y){
 // Read the current sample index on demand. RCX reloads the bank when
 // returning to the front end, and owns the audio device and effects volume.
 static void geClick(void){
-    if(!ge.playSample || !FIELD(0x6824e4))return;
-    DWORD sample=FIELD(0x6b9948);
+    if(!ge.playSample || !FIELD(RCX_ADDR(0x6824e4,0x668574)))return;
+    DWORD sample=FIELD(RCX_ADDR(0x6b9948,0x69f828));
     if(sample<512)ge.playSample(sample,0);
 }
 static void geChoose(BOOL key,BOOL mouse,BOOL over,float x,float y){
-    int bank=FIELD(0x68ce70),slot=FIELD(0x68ce68);
+    int bank=GE_COUNTRY,slot=GE_SLOT;
     BOOL click=mouse && !ge.down;
     int tab=click && ge.chosen && ge.second?geTab(x,y):0;
     if(ge.entering || (!ge.down && key) || (click && over) || tab){
@@ -232,12 +258,13 @@ static void geChoose(BOOL key,BOOL mouse,BOOL over,float x,float y){
 // Input belongs to one frame. A missed mouse texture or a failed
 // in-scene draw can fall back to Present without advancing a held click.
 static void gePrepare(Dev*d,int screen){
-    BOOL rally=screen==0x58 && FIELD(0x4b2c90)==1;
-    BOOL stages=screen==0x57 && FIELD(0x4b2c74)==1;
-    if((!rally && !stages) || FIELD(0x61e9c4)!=2 || d->world>65)return;
-    float width=*(float*)0x4b1100,height=*(float*)0x4b1104;
+    BOOL rally=screen==0x58 && FIELD(RCX_ADDR(0x4b2c90,0x4a24a8))==1;
+    BOOL stages=screen==0x57 && FIELD(RCX_ADDR(0x4b2c74,0x4a248c))==1;
+    if((!rally && !stages) || GE_PHASE!=2 || d->world>65)return;
+    const float *dimensions=(const float*)(uintptr_t)RCX_ADDR(0x4b1100,0x4a01d0);
+    float width=dimensions[0],height=dimensions[1];
     if(!(width>=1 && height>=1))return;
-    float x=800.f*FIELD(0x61b930)/width,y=600.f*FIELD(0x61b934)/height;
+    float x=800.f*FIELD(RCX_ADDR(0x61b930,0x604b54))/width,y=600.f*FIELD(RCX_ADDR(0x61b934,0x604b58))/height;
     BOOL over=x>=110 && x<=254 && y>=100 && y<=136;
     BOOL mouse=(GetAsyncKeyState(VK_LBUTTON)&0x8000)!=0;
     BOOL key=(GetAsyncKeyState('G')&0x8000)!=0;
@@ -249,12 +276,12 @@ static void gePrepare(Dev*d,int screen){
         ge.chosen=0;
         // Both courses are independent timed runs. Use the Single Stage
         // dispatcher and leave the original championship calendar alone.
-        if(pick && FIELD(0x68ce4c)==0x3d && FIELD(0x61e9d8)==41){
+        if(pick && GE_MODE==0x3d && GE_PAGE==41){
             geClick();
             ge.entering=TRUE;
-            FIELD(0x68ce4c)=0x3b;
-            FIELD(0x4b33c0)=0x57;
-            FIELD(0x61e9c4)=1;
+            GE_MODE=0x3b;
+            FIELD(RCX_ADDR(0x4b33c0,0x4a2bdc))=0x57;
+            GE_PHASE=1;
             trace("Georgian Rally: opening Single Stage");
         }
         ge.down=key||mouse;
@@ -278,12 +305,12 @@ static void gePresent(Dev*d){
     if(!ge.ready){ge.ready=TRUE;ge.enabled=geLoad(d->real);}
     geSeparateStages(ge.standalone);
     if(!ge.enabled)return;
-    int screen=FIELD(0x61e9dc), phase=FIELD(0x61e9c4), bank=FIELD(0x68ce70);
-    int slot=FIELD(0x68ce68), track=FIELD(0x61e9bc);
+    int screen=GE_SCREEN, phase=GE_PHASE, bank=GE_COUNTRY;
+    int slot=GE_SLOT, track=GE_TRACK;
     if(screen!=0x57)ge.masked=0;
     if(screen==0x42)ge.chosen=ge.entering=FALSE;
     if(ge.lastScreen!=screen || (screen!=0x57 && screen!=0x58 && ge.lastTrack!=track)){
-        trace("Menu %x phase %d / %d:%d track %d / mode %x fed %d",screen,phase,bank,slot,track,FIELD(0x68ce4c),FIELD(0x61e9d8));
+        trace("Menu %x phase %d / %d:%d track %d / mode %x fed %d",screen,phase,bank,slot,track,GE_MODE,GE_PAGE);
         ge.lastScreen=screen;ge.lastTrack=track;
     }
     DWORD panels=ge.panels;
@@ -297,3 +324,10 @@ static void gePresent(Dev*d){
     }
     ge.prepared=ge.painted=FALSE;
 }
+#undef GE_COUNTRY
+#undef GE_SLOT
+#undef GE_TRACK
+#undef GE_SCREEN
+#undef GE_PHASE
+#undef GE_MODE
+#undef GE_PAGE

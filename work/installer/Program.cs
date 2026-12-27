@@ -5,19 +5,16 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 [assembly:AssemblyTitle("Rally Championship Xtreme Mod Setup")]
 [assembly:AssemblyDescription("Component installer and restore utility for Rally Championship Xtreme")]
-[assembly:AssemblyVersion("3.3.3.0")]
+[assembly:AssemblyVersion("3.3.5.0")]
 
 static class Program {
     // A standalone Georgian profile can have the controller build without a setup backup.
     internal static bool SupportsControls(string root){
         if(!Directory.Exists(Path.Combine(root,"Data")) || !File.Exists(Path.Combine(root,"rcx8.dll")))return false;
         try {
-            using(var game=File.OpenRead(Path.Combine(root,"Rally.exe"))){
-                if(game.Length!=851968)return false;
-                game.Position=0x110d0; // 2.6 launcher calls the controller poll at 0x445f81.
-                return game.ReadByte()==0xe8 && game.ReadByte()==0xac && game.ReadByte()==0x4e &&
-                    game.ReadByte()==0x03 && game.ReadByte()==0x00;
-            }
+            string path=Path.Combine(root,"Rally.exe");
+            long length=new FileInfo(path).Length;
+            return (length==851968 || length==770048) && Assets.HasControls(File.ReadAllBytes(path));
         } catch(IOException){return false;}
           catch(UnauthorizedAccessException){return false;}
     }
