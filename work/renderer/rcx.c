@@ -55,6 +55,61 @@ static IDirect3DBaseTexture8 *geTexture(Dev*,IDirect3DBaseTexture8*);
 #endif
 #include "verge.h"
 #include "drive.h"
+// Both language loaders reserve 1002 pointers for at most 992 strings.
+// Keep the original localized units and four surrounding spec lines. The
+// extra slots are uninitialized, so fill all five before publishing the ID.
+// Rebuild on language changes without altering the donor's strings.
+static void imprezaSpecs(volatile DWORD *id,const char **text){
+    enum { donor=750, extra=997 };
+    static char power[32];
+    if(!text || !text[donor] || !text[donor+1] || !text[donor+2] ||
+       !text[donor+3] || !text[donor+4] || strncmp(text[donor+2],"300 ",4)){
+        *id=donor;
+        return;
+    }
+    const char *label=text[donor+2];
+    size_t n=strlen(label);
+    if(n>=sizeof(power)){*id=donor;return;}
+    memcpy(power,label,n+1);
+    power[1]='2';
+    for(int k=0;k<5;k++)text[extra+k]=(k==2)?power:text[donor+k];
+    *id=extra;
+}
+
+// The menu tests the saved availability flag separately from archive
+// discovery. Stock progression never awards the extra car. Only enable
+// slot 28 in launchers with the extended table and its own save file.
+static void imprezaAvailable(void){
+    static volatile DWORD *available,*specs;
+    static BOOL checked;
+    if(!checked){
+        checked=TRUE;
+        const BYTE *exe=(const BYTE*)GetModuleHandleW(NULL);
+        if((uintptr_t)exe!=0x400000)return;
+        const IMAGE_NT_HEADERS *pe=(const IMAGE_NT_HEADERS*)(exe+((const IMAGE_DOS_HEADER*)exe)->e_lfanew);
+        unsigned table=RCX_ADDR(0x2c0000,0x2a5000);
+        if(pe->OptionalHeader.SizeOfImage!=table+0x6000 ||
+           FIELD(RCX_ADDR(0x4776b2,0x476bb2))!=(int)(0x400000+table) ||
+           memcmp(exe+RCX_ADDR(0xb4568,0xa3d70),"Global04.dat",13) ||
+           memcmp(exe+table+0x4f20,"subaru impreza04",17) ||
+           memcmp(exe+RCX_ADDR(0x51590,0x508c0),RCX_ADDR("\xb8\xe0\x93\x6b\x00\xc3","\xb8\xc0\xf2\x69\x00\xc3"),6))return;
+        available=(volatile DWORD*)(uintptr_t)(RCX_ADDR(0x6b93e0,0x69f2c0)+0xf8+28*4);
+        // Only use the spare string slots on the tuned car and a known
+        // language table allocation. Older 300 bhp previews stay intact.
+        const BYTE *alloc=exe+RCX_ADDR(0x47b50,0x469ea);
+        if(alloc[0]==RCX_ADDR(0xb9,0x68) && FIELD(alloc+1)==1002*4 &&
+           alloc[10]==0xa3 && FIELD(alloc+11)==RCX_ADDR(0x6b9a10,0x69f8f0) &&
+           FIELD(exe+table+0x5070)==750 &&
+           *(const float*)(exe+table+28*696+0x28)==1.28f)
+            specs=(volatile DWORD*)(uintptr_t)(0x400000+table+0x5070);
+    }
+    if(specs)imprezaSpecs(specs,*(const char ***)RCX_ADDR(0x6b9a10,0x69f8f0));
+    if(available && !*available){
+        *available=1;
+        trace("Garage: Impreza STI '04 available in WRC (slot 28)");
+    }
+}
+
 static void setup(Dev* d,D3DPRESENT_PARAMETERS *pp);
 static void drop(Dev *d);
 #ifdef RCX_GEORGIA
@@ -73,7 +128,7 @@ __declspec(dllexport) IDirect3D8 * WINAPI CreateRally8(UINT sdk){
     o->iface.lpVtbl=&api_methods;o->real=real;o->refs=1;
     debug=GetFileAttributesA("RCX-Trace.txt")!=INVALID_FILE_ATTRIBUTES;
     if(!logfile)logfile=fopen("RCX-Graphics.log","w");
-    trace("RCX Graphics 3.3.5 / Direct3D device API %u",sdk);
+    trace("RCX Graphics 3.4.0 / Direct3D device API %u",sdk);
 #ifdef RCX_CONTROLS
     padInit();
 #endif

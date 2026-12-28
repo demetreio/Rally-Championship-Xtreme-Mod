@@ -21,7 +21,7 @@ public sealed class ModEngine {
         return version==GeorgiaVersion || version==TreesGeorgia || version==LegacyGeorgia;
     }
     const string Modular="RCX 3.0";
-    const string CurrentVersion="RCX 3.3.5";
+    const string CurrentVersion="RCX 3.4.0";
     // Keep the installed file list and hashes specific to each release.
     // Before 3.2.7 non-Georgian setups shared the 3.0 stamp. All new
     // setups need a version so restore can reproduce both launcher layouts.
@@ -41,6 +41,7 @@ public sealed class ModEngine {
         {"RCX 3.3.2","manifest"},
         {"RCX 3.3.3","manifest"},
         {"RCX 3.3.4","manifest"},
+        {"RCX 3.3.5","manifest"},
         {CurrentVersion,"manifest"}
     };
     static Parts ReadParts(string[] stamp){
@@ -48,6 +49,8 @@ public sealed class ModEngine {
         if(stamp.Length!=6 || !Int32.TryParse(stamp[5],out value))
             throw new InvalidDataException("This backup has no valid component list.");
         var parts=(Parts)value;
+        if(parts.HasFlag(Parts.Impreza) && stamp[0]!=CurrentVersion)
+            throw new InvalidDataException("Unexpected car upgrade in an older backup.");
         Options.Validate(parts);
         return parts;
     }
@@ -175,7 +178,8 @@ public sealed class ModEngine {
             Directory.Delete(folder,false);
     }
     static void EmptyTree(string top){
-        foreach(var dir in new[]{@"Data\RCX-Grass",@"Data\Cars",@"Data\Levels",@"Data\Pacenotes",
+        foreach(var dir in new[]{@"Data\RCX-Grass",@"Data\Cars",@"Data\CarStats",@"Data\Outros",
+                                 @"Data\Levels",@"Data\Pacenotes",
                                  @"Data\FrontEnd\Tracks",@"Data\FrontEnd","Data"})
             Empty(Path.Combine(top,dir));
         Empty(top);
@@ -199,6 +203,7 @@ public sealed class ModEngine {
         foreach(string baseDir in new[]{root,staged,saved}){
             NoLink(baseDir);
             foreach(string sub in new[]{"Data",@"Data\Levels",@"Data\Cars",@"Data\RCX-Grass",
+                                       @"Data\CarStats",@"Data\Outros",
                                        @"Data\Pacenotes",@"Data\FrontEnd",@"Data\FrontEnd\Tracks"})
                 NoLink(Path.Combine(baseDir,sub));
             foreach(var f in assets.Files)NoLink(At(baseDir,f));
@@ -207,6 +212,14 @@ public sealed class ModEngine {
     void Originals(Assets assets) {
         foreach(var f in assets.Files) {
             var path=At(root,f);
+            // Check every donor before building the more expensive scenery.
+            // A restore must also work if these read-only inputs are missing.
+            if(f.Impreza){
+                string source=Path.Combine(root,f.Name.Replace("impreza04","impreza01"));
+                NoLink(source);
+                Require(File.Exists(source),"The 2004 Impreza needs the original 2001 Impreza files. "+
+                        "Choose a complete game folder or turn off the car upgrade.\n"+source);
+            }
             if(f.Before==null)
                 Require(!File.Exists(path) && !Directory.Exists(path),
                         "An existing mod or file is in the way. Choose the original game folder.\n"+path);
@@ -232,6 +245,50 @@ public sealed class ModEngine {
     }
     public void Install(Parts choice){Exclusive(false,choice);}
     public void Restore(){Exclusive(true,Parts.Core);}
+    // Stock launchers cannot resolve car 28. The extended game has separate
+    // save paths. Seed each missing file only, outside the restore inventory.
+    // The dry pass counts the additional space before any setup work starts.
+    long ImprezaProgress(bool copy){
+        string data=Path.Combine(root,"Data");
+        string temp=copy?Path.Combine(staged,"PlayerData.tmp"):null;
+        checked{
+            return SeedFolder(Path.Combine(data,"SavedGames"),Path.Combine(data,"Saved04"),temp)
+                + SeedFolder(Path.Combine(data,"Profiles"),Path.Combine(data,"Garage04"),temp)
+                + SeedFolder(Path.Combine(data,"Replays"),Path.Combine(data,"Clips04"),temp)
+                + SeedFile(Path.Combine(data,"RallyRecords.dat"),Path.Combine(data,"Rally04.dat"),temp)
+                + SeedFile(Path.Combine(data,"TrackRecords.dat"),Path.Combine(data,"Track04.dat"),temp)
+                + SeedFile(Path.Combine(data,"GlobalData.dat"),Path.Combine(data,"Global04.dat"),temp)
+                + SeedFile(Path.Combine(data,"TrackTimes.dat"),Path.Combine(data,"Times04.dat"),temp);
+        }
+    }
+    static long SeedFolder(string source,string target,string temp){
+        NoLink(source);NoLink(target);
+        Require(!File.Exists(source) && !File.Exists(target),"Expected player data folders.\n"+source+"\n"+target);
+        if(temp!=null)Directory.CreateDirectory(target);
+        if(!Directory.Exists(source))return 0;
+        long bytes=0;
+        // Enumerate one level at a time so no linked subfolder is visited.
+        foreach(var entry in Directory.EnumerateFileSystemEntries(source)){
+            NoLink(entry);
+            string dest=Path.Combine(target,Path.GetFileName(entry));
+            bytes=checked(bytes+(Directory.Exists(entry)?SeedFolder(entry,dest,temp):SeedFile(entry,dest,temp)));
+        }
+        return bytes;
+    }
+    static long SeedFile(string source,string target,string temp){
+        NoLink(source);NoLink(target);
+        Require(!Directory.Exists(source) && !Directory.Exists(target),"Expected player data files.\n"+source+"\n"+target);
+        if(!File.Exists(source) || File.Exists(target))return 0;
+        if(temp==null)return new FileInfo(source).Length;
+        // A crash must never leave a partial save that a later setup skips.
+        using(var input=File.OpenRead(source))
+        using(var output=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
+            input.CopyTo(output);
+            output.Flush(true);
+        }
+        Move(temp,target);
+        return 0;
+    }
     void Apply(Assets a,Parts choice){
         Require(!Directory.Exists(store) && !File.Exists(store),
                 "A backup already exists. Reopen setup and use Restore original before installing again.");
@@ -249,8 +306,9 @@ public sealed class ModEngine {
         a.MatchEdition(name=>Path.Combine(root,name));
         progress(3,"Verifying the selected game files");
         Originals(a);
-        Require(new DriveInfo(Path.GetPathRoot(root)).AvailableFreeSpace>=Options.Megabytes(choice)*1000000L,
-                "Please free at least "+Options.Space(choice)+" on the game drive and try again.");
+        long playerBytes=choice.HasFlag(Parts.Impreza)?ImprezaProgress(false):0;
+        Require(new DriveInfo(Path.GetPathRoot(root)).AvailableFreeSpace>=Options.Megabytes(choice)*1000000L+playerBytes,
+                "Please free at least "+Options.Space(choice,playerBytes)+" on the game drive and try again.");
         string building=Path.Combine(store,"Building.txt"),prepared=Path.Combine(store,"Prepared.txt");
         string stamp=CurrentVersion+"\n"+size.Width+"\n"+size.Height+"\n"+(cfg==null?"-":Assets.Hash(cfg))+"\n"+
                      a.Files.Single(f=>f.Name=="rcx8.dll").After+"\n"+(int)choice+"\n";
@@ -263,6 +321,7 @@ public sealed class ModEngine {
                 string status=f.Name.StartsWith("Data/Cars/")?"Rebuilding cars":
                     f.Name.StartsWith("Data/Levels/")?"Building stages":"Preparing files";
                 if(f.Optional)status="Adding Georgian Rally";
+                if(f.Impreza)status="Adding the 2004 Impreza";
                 progress(pc,status+"  /  "+Path.GetFileName(f.Name));
                 byte[] bytes=a.Generate(f,At(root,f),staged);
                 string path=At(staged,f);
@@ -272,6 +331,11 @@ public sealed class ModEngine {
             }
             progress(90,"Rechecking the game before switching files");
             SafePaths(a);Originals(a);CheckGame();
+            if(choice.HasFlag(Parts.Impreza)){
+                progress(90,"Preparing separate saves, profiles, records and replays");
+                ImprezaProgress(true);
+                CheckGame();
+            }
             Move(building,prepared);
             idx=0;
             foreach(var f in a.Files){
@@ -385,6 +449,11 @@ public sealed class ModEngine {
         progress(95,"Removing temporary setup files");
         foreach(var f in a.Files){
             string temp=At(staged,f);
+            if(File.Exists(temp))File.Delete(temp);
+        }
+        if(choice.HasFlag(Parts.Impreza)){
+            string temp=Path.Combine(staged,"PlayerData.tmp");
+            NoLink(temp);
             if(File.Exists(temp))File.Delete(temp);
         }
         EmptyTree(staged);EmptyTree(saved);

@@ -11,13 +11,15 @@ using System.Threading.Tasks;
 
 [Flags]
 public enum Parts {
-    Core=0, Cars=1, Stages=2, Trees=4, FourK=8, Controls=16, Georgia=32,
-    Recommended=Cars|Stages|Trees|FourK|Controls, All=Recommended|Georgia
+    Core=0, Cars=1, Stages=2, Trees=4, FourK=8, Controls=16, Georgia=32, Impreza=64,
+    Recommended=Cars|Stages|Trees|FourK|Controls, All=Recommended|Georgia|Impreza
 }
 
 internal static class Options {
     internal static void Validate(Parts choice){
-        if((choice & ~Parts.All)!=0 || (choice.HasFlag(Parts.Trees) && !choice.HasFlag(Parts.Stages)))
+        if((choice & ~Parts.All)!=0)
+            throw new InvalidDataException("This version of setup cannot recognize every selected upgrade.");
+        if(choice.HasFlag(Parts.Trees) && !choice.HasFlag(Parts.Stages))
             throw new InvalidDataException("Solid tree trunks require the stage scenery upgrade.");
     }
     internal static Parts Parse(string list){
@@ -31,6 +33,7 @@ internal static class Options {
             case "4k": choice|=Parts.FourK;break;
             case "controls": choice|=Parts.Controls;break;
             case "georgia": choice|=Parts.Georgia;break;
+            case "impreza": choice|=Parts.Impreza;break;
             default: throw new ArgumentException("Unknown component: "+name);
             }
         }
@@ -42,10 +45,11 @@ internal static class Options {
         if(choice.HasFlag(Parts.Cars))space+=650;
         if(choice.HasFlag(Parts.Stages))space+=choice.HasFlag(Parts.Trees)?1700:1450;
         if(choice.HasFlag(Parts.Georgia))space+=180;
+        if(choice.HasFlag(Parts.Impreza))space+=20;
         return space;
     }
-    internal static string Space(Parts choice){
-        int mb=Megabytes(choice);
+    internal static string Space(Parts choice,long playerBytes=0){
+        long mb=Megabytes(choice)+(playerBytes+999999)/1000000;
         return mb<1000 ? mb+" MB" : (mb/1000m).ToString("0.##",CultureInfo.InvariantCulture)+" GB";
     }
 }
@@ -79,7 +83,7 @@ internal sealed partial class Assets : IDisposable {
         internal string Before,After;
         internal int Config=-1,TreeMap=-1;
         internal string Template,MapHash;
-        internal bool Optional;
+        internal bool Optional,Impreza;
         internal readonly List<string[]> Jobs=new List<string[]>();
         internal FileSpec(string name,string before,string after) {
             Name=name;Before=before;After=after;
@@ -140,7 +144,7 @@ internal sealed partial class Assets : IDisposable {
         Files.Add(new FileSpec("Rally.exe",BaseHash,""));
     }
     FileSpec georgiaTemplate;
-    bool filtered;
+    bool filtered,addImpreza;
     internal void SelectParts(Parts parts,string georgiaManifest="manifest"){
         if(filtered)return; // Recover may run on the same instance after an interrupted swap.
         Options.Validate(parts);
@@ -157,6 +161,9 @@ internal sealed partial class Assets : IDisposable {
                 return !stages && !(Georgian && f.Name=="Data/RCX-Grass/woods.bin");
             return f.Name=="Rally4K.exe" && !parts.HasFlag(Parts.FourK);
         });
+        // Add the separate car after filtering the optional HD texture jobs.
+        addImpreza=parts.HasFlag(Parts.Impreza);
+        if(addImpreza)EnableImpreza();
         // Only cache materials that are actually used in this installation.
         uses.Clear();
         foreach(var file in Files.Concat(georgiaTemplate==null?new FileSpec[0]:new[]{georgiaTemplate}))
@@ -187,7 +194,17 @@ internal sealed partial class Assets : IDisposable {
     }
     static bool ControllerLayout(byte[] exe,bool retail,bool installed){
         int call=retail?0xec32:0x110d0, empty=retail?0x77ac0:0x45f80;
-        if(exe.Length!=(retail?770048:851968) || exe[call]!=0xe8 || exe[empty]!=0xc3 ||
+        int original=retail?770048:851968;
+        if(exe.Length!=original){
+            // A standalone car appends one PE section after the original sections.
+            // Keep the Controls editor available for both extended launcher layouts.
+            int section=retail?0x2c0:0x2e0;
+            if(!installed || exe.Length<=original ||
+               Encoding.ASCII.GetString(exe,section,8)!=".rcxcar\0" ||
+               BitConverter.ToInt32(exe,section+20)!=original ||
+               BitConverter.ToInt32(exe,section+16)!=exe.Length-original)return false;
+        }
+        if(exe[call]!=0xe8 || exe[empty]!=0xc3 ||
            BitConverter.ToInt32(exe,call+1)!=empty-(call+5)+(installed?1:0))return false;
         if(installed){
             var callback=ControllerCallback(retail);
@@ -197,7 +214,7 @@ internal sealed partial class Assets : IDisposable {
                exe.Skip(empty+1).Take(15).All(b=>b==0x90);
     }
     internal static bool HasControls(byte[] exe){
-        return ControllerLayout(exe,exe.Length==770048,true);
+        return ControllerLayout(exe,true,true) || ControllerLayout(exe,false,true);
     }
     static void AddControls(byte[] exe,bool retail){
         if(!ControllerLayout(exe,retail,false))throw new InvalidDataException("Unknown game input layout.");
@@ -259,6 +276,7 @@ internal sealed partial class Assets : IDisposable {
                         throw new InvalidDataException("Original edition 4K verification failed.");
                     if(Georgian)AddOriginalCourses(exe);
                     if(controls)AddControls(exe,true);
+                    if(addImpreza)exe=PatchImpreza(exe);
                     Launchers.Add(f.Name,exe);
                     f.After=Hash(exe);
                     continue;
@@ -267,7 +285,7 @@ internal sealed partial class Assets : IDisposable {
                 Put(exe,0xa12b0,BitConverter.GetBytes(four?16f/9:width/(float)height));
                 Put(exe,0xa6116,Encoding.ASCII.GetBytes("CreateRally8@4\0\0"));
                 Put(exe,0xa6126,Encoding.ASCII.GetBytes("rcx8.dll\0"));
-                Launchers.Add(f.Name,exe);f.After=Hash(exe);
+                f.After=Hash(exe);
                 if(four && f.After!="f4b6239992137f733aaa93e1aefe0d0821752fd1c5184b6df69e80c25c89ba7d")
                     throw new InvalidDataException("4K launcher verification failed.");
                 if(!four && width==3440 && height==1440 && f.After!="783ec72b513781575d97f762995c72b9b1f03917df0189a442cf232b9e26321e")
@@ -309,8 +327,10 @@ internal sealed partial class Assets : IDisposable {
                        BitConverter.ToInt32(exe,0x70bfd)!=0x4a1d18)
                         throw new InvalidDataException("Unknown tyre particle layout.");
                     Put(exe,0xa1d18,BitConverter.GetBytes(3.6f));
-                    f.After=Hash(exe);
                 }
+                if(addImpreza)exe=PatchImpreza(exe);
+                Launchers.Add(f.Name,exe);
+                f.After=Hash(exe);
             }
         }
     }
@@ -342,6 +362,7 @@ internal sealed partial class Assets : IDisposable {
     }
     internal byte[] Generate(FileSpec f,string path,string staged=null) {
         if(Launchers.ContainsKey(f.Name))return Launchers[f.Name];
+        if(f.Impreza)return GenerateImpreza(f,path);
         if(f.Optional)return StageFile(f,path,staged);
         if(f.Name=="Data/RCX-Grass/woods.bin"){
             using(var src=new MemoryStream(Get("trees.png")))using(var dst=new MemoryStream()){

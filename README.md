@@ -2,11 +2,11 @@
 
 [Watch the mod demo on YouTube](https://youtu.be/sGbnTigslks)
 
-**[Download RCX-Mod-Setup.exe](https://github.com/demetreio/Rally-Championship-Xtreme-Mod/releases/download/v3.3.5/RCX-Mod-Setup.exe)** · [Release notes](https://github.com/demetreio/Rally-Championship-Xtreme-Mod/releases/tag/v3.3.5) · [Restore the game](#restore-or-change-upgrades)
+**[Download RCX-Mod-Setup.exe](https://github.com/demetreio/Rally-Championship-Xtreme-Mod/releases/download/v3.4.0/RCX-Mod-Setup.exe)** · [Release notes](https://github.com/demetreio/Rally-Championship-Xtreme-Mod/releases/tag/v3.4.0) · [Restore the game](#restore-or-change-upgrades)
 
 Put **one file** beside `Rally.exe`, open it and choose your upgrades. The installer uses your copy of Rally Championship Xtreme, works offline and saves the originals so you can undo the changes.
 
-**New in v3.3.5** · The original game now supports all six upgrades, including Xbox controls and Georgian Rally. A full installation of the supported CD edition can run without the disc.
+**New in v3.4.0** · Add the [2004 Subaru Impreza WRX STI](#2004-subaru-impreza-wrx-sti) to the WRC class. The new car has 320 bhp, and you can still drive the original 300 bhp Impreza from 2001.
 
 ## Installation
 
@@ -16,12 +16,12 @@ Use a complete, unmodified Windows copy of **Rally Championship Xtreme**. If you
 
 - Use 64-bit Windows with .NET Framework 4.8 and a local folder you can write to, such as `D:\Games\RallyExtreme`.
 - Use a landscape primary display of at least 1024 × 720. Before installing, set the desktop to the resolution you want to use in the game.
-- Leave at least **2.6 GB free** on the game drive for all upgrades. The installer shows the space needed for your selection.
-- **Upgrading from an earlier installer?** Close the game and use [Restore original](#restore-or-change-upgrades) before installing v3.3.5. Keep the backup folder until the restore finishes. If you no longer have your old installer, v3.3.5 can restore backups from v3.0 through v3.3.3, as well as v3.3.4 preview backups.
+- Leave at least **2.6 GB free** on the game drive for all upgrades. Allow extra space for copies of your player data if you select the 2004 Impreza.
+- **Upgrading from an earlier installer?** Close the game and use [Restore original](#restore-or-change-upgrades) before installing v3.4.0. Keep the backup folder until the restore finishes. If you no longer have your old installer, v3.4.0 can restore backups from v3.0 through v3.3.5.
 
 ### 2. Download the installer and put it beside Rally.exe
 
-Download **[RCX-Mod-Setup.exe](https://github.com/demetreio/Rally-Championship-Xtreme-Mod/releases/download/v3.3.5/RCX-Mod-Setup.exe)** (105.4 MiB). You can also find it under **Releases → v3.3.5 → Assets**. The source code downloads are for developers.
+Download **[RCX-Mod-Setup.exe](https://github.com/demetreio/Rally-Championship-Xtreme-Mod/releases/download/v3.4.0/RCX-Mod-Setup.exe)** (105.4 MiB). You can also find it under **Releases → v3.4.0 → Assets**. The source code downloads are for developers.
 
 Move the EXE into the folder that contains the game's `Rally.exe`. In File Explorer, these items should be together.
 
@@ -41,19 +41,19 @@ You don't need to create a settings file, install development tools or copy any 
 <details>
 <summary>Optional download check</summary>
 
-Open PowerShell in this folder and run `Get-FileHash -LiteralPath .\RCX-Mod-Setup.exe -Algorithm SHA256`. The v3.3.5 installer should match the following value, ignoring letter case.
+Open PowerShell in this folder and run `Get-FileHash -LiteralPath .\RCX-Mod-Setup.exe -Algorithm SHA256`. The v3.4.0 installer should match the following value, ignoring letter case.
 
-`9683b768d8a81a466c8c3ea8ad5ad111f0c3e6a872ebf2c9a1b4ac3fabf32f29`
+`9b1e75e531743b6e481c1220df555cc2b2a7dd1e61feb4858c18da5d4a11fe3c`
 
 </details>
 
 ### 3. Open setup and choose your upgrades
 
-Double-click **RCX-Mod-Setup.exe**. Check the **Game folder** shown at the top. Setup also recognizes a single game folder one level below it. If the path is missing or wrong, click **Browse…** and select `Rally.exe`, or drop the game folder onto the window.
+Double-click **RCX-Mod-Setup.exe**. The **View on GitHub** link in the header opens this project in your browser. Check the **Game folder** shown at the top. Setup also recognizes a single game folder one level below it. If the path is missing or wrong, click **Browse…** and select `Rally.exe`, or drop the game folder onto the window.
 
-Every install includes support for your display resolution, centered 4:3 menus, corrected race gauges, a larger centered pause menu and an automatic backup. On the updated edition, tyres also kick up larger, longer-lasting clouds of dust and snow at speed. Dirt builds up on both standard and HD car textures. Clear the boxes to skip the optional upgrades. **Reset choices** brings back the recommended selection. **Georgian Rally** is off by default. This example shows it switched on.
+Every install includes support for your display resolution, centered 4:3 menus, corrected race gauges, a larger centered pause menu and an automatic backup. On the updated edition, tyres also kick up larger, longer-lasting clouds of dust and snow at speed. Dirt builds up on both standard and HD car textures. Clear the boxes to skip the optional upgrades. **Reset choices** brings back the recommended selection. **Georgian Rally** and **2004 Subaru Impreza WRX STI** are off by default. This example shows all seven options selected.
 
-![Original CD edition with all six optional upgrades selected and the Install mod button at the bottom right](docs/images/options.png)
+![Original CD edition with all seven optional upgrades selected and the Install mod button at the bottom right](docs/images/options.png)
 
 | Upgrade | What you get |
 | --- | --- |
@@ -63,8 +63,9 @@ Every install includes support for your display resolution, centered 4:3 menus, 
 | **Solid tree trunks** | The extra trees on the original stages stop the car. Requires **Stage scenery**. Leave this off for decorative trees. |
 | **Xbox and keyboard** | Analog steering and triggers, adjustable vibration and configurable driving controls. |
 | **Georgian Rally** | Adds [Sabaduri Forest and Turtle Lake Uphill](#georgian-rally) as separate timed stages with solid trees. Works independently of **Stage scenery**. <br/>![RCX-20261226-074726-653-3440x1440-00.png](docs/images/RCX-20261226-074726-653-3440x1440-00.png)![RCX-20261226-074735-857-3440x1440-00.png](docs/images/RCX-20261226-074735-857-3440x1440-00.png)|
+| **2004 Subaru Impreza WRX STI** | Adds a [29th car](#2004-subaru-impreza-wrx-sti) with separate player data. Works with or without **HD car textures**. |
 
-**Xbox and keyboard** is selected by default. To add both Georgian stages, check **Georgian Rally**. You can install either option on its own. See [supported game versions](#supported-game-versions) if your copy looks different.
+**Xbox and keyboard** is selected by default. You can add the Impreza and Georgian stages independently. See [supported game versions](#supported-game-versions) if your copy looks different.
 
 ### 4. Install and let setup finish
 
@@ -83,6 +84,7 @@ Reopen **RCX-Mod-Setup.exe** any time to see the installed upgrades, start the g
 - **Play ultrawide** runs `Rally.exe` at the saved game resolution, such as 3440 × 1440 or 5120 × 1440. For standard aspect ratios the button says **Play**. The resolution appears below the label.
 - **Play in 4K** runs `Rally4K.exe`. On an ultrawide screen, blank bars at the sides keep the 16:9 picture in proportion. Both modes center the menus.
 - **Georgian Rally** adds two courses under **Single Stage → Georgia** on both editions.
+- **2004 Subaru Impreza WRX STI** adds **Impreza STI '04** to the WRC class.
 
 ### Scenery and effects
 
@@ -96,6 +98,20 @@ Press **F8** during a stage to switch the new lighting on or off for that sessio
 | Dust, mud and snow on the car | `CarDirt=0` |
 
 To keep the original engine audio, leave `Exhaust=0` and `Turbo=0` under `[Sound]`.
+
+## 2004 Subaru Impreza WRX STI
+
+Select **2004 Subaru Impreza WRX STI** in setup. After installation, open **Single Stage**, choose a stage, then select **WRC → Impreza STI '04**. Both launchers keep all 28 original cars.
+
+![Side view of the blue number 1 Impreza with gold wheels and six gold stars on the doors](docs/images/impreza-sti-04.png)
+
+The 2004 car has a six-speed gearbox, a 320 bhp engine tune and a blue and gold livery. Setup builds the new car from the original 2001 Impreza files in your game folder. You can leave **HD car textures** off.
+
+![In-game chase view of the 2004 Impreza WRX STI on a forest gravel stage](docs/images/impreza-sti-04-stage.png)
+
+**Where your progress goes** · The first time you add the car, setup copies your profiles, saves, records and replays for the 29-car game. It leaves existing copies alone. Restoring the original game switches back to your original progress. Reinstall the Impreza to continue your 29-car progress. The two sets stay separate.
+
+If you back up your progress manually, keep `Data\Garage04`, `Data\Saved04`, `Data\Clips04`, `Data\Global04.dat`, `Data\Rally04.dat`, `Data\Track04.dat` and `Data\Times04.dat` alongside your usual saves.
 
 ## Georgian Rally
 
@@ -153,6 +169,7 @@ Restore puts back the original game files and display settings. If setup created
 | **No game found** | Extract or install the game first. Click **Browse…** and select the game's `Rally.exe`. If you have several copies, check the selected folder carefully. |
 | **Check this folder** or a missing file | Check for `Mss32.dll`, `Data\Cars` and `Data\Levels`. Use a complete game folder. The mod does not supply missing game files. |
 | **Xbox and keyboard** or **Georgian Rally** is unavailable | On the original edition, use v3.3.5 or later. If an earlier mod is installed, restore the original files first, then select your upgrades. Check that setup recognizes the game folder. |
+| **Impreza STI '04** is missing | Check whether **2004 Impreza WRX STI** appears on the **Ready to race** screen. If it does, choose **WRC** in the car selector. Otherwise restore and reinstall with **2004 Subaru Impreza WRX STI** selected. |
 | **Solid tree trunks** is unavailable | Select **Stage scenery**, then enable **Solid tree trunks**. Both Georgian stages always have solid trees. |
 | Unsupported launcher, archive or settings | Restore earlier mods or select a clean, matching copy. A matching filename or file size alone is insufficient. Keep your saves and backups. |
 | **Recovery needed** after an interruption | Leave `RCX Graphics Backup` intact. Close the game, reopen setup beside it and use **Restore original…** before playing or reinstalling. |
@@ -160,7 +177,7 @@ Restore puts back the original game files and display settings. If setup created
 
 ## Supported game versions
 
-Setup checks the launcher and the original files needed by your choices. The original and updated editions support all six options. Setup uses the controller bindings and stage layout that match your copy. Modified launchers and other releases may be incompatible.
+Setup checks the launcher and the original files needed by your choices. The original and updated editions support all seven options. Setup uses the controller bindings and stage layout that match your copy. Modified launchers and other releases may be incompatible.
 
 **Original CD edition** · Install the full game to your hard drive first. When setup recognizes the **Original CD edition**, the standard and 4K launchers can run without the disc. This also works if you clear all optional upgrades. **Restore original…** restores the original launcher and its CD requirement.
 

@@ -5,7 +5,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 [assembly:AssemblyTitle("Rally Championship Xtreme Mod Setup")]
 [assembly:AssemblyDescription("Component installer and restore utility for Rally Championship Xtreme")]
-[assembly:AssemblyVersion("3.3.5.0")]
+[assembly:AssemblyVersion("3.4.0.0")]
 
 static class Program {
     // A standalone Georgian profile can have the controller build without a setup backup.
@@ -14,7 +14,7 @@ static class Program {
         try {
             string path=Path.Combine(root,"Rally.exe");
             long length=new FileInfo(path).Length;
-            return (length==851968 || length==770048) && Assets.HasControls(File.ReadAllBytes(path));
+            return length>=770048 && length<=1000000 && Assets.HasControls(File.ReadAllBytes(path));
         } catch(IOException){return false;}
           catch(UnauthorizedAccessException){return false;}
     }
@@ -51,7 +51,7 @@ static class Program {
                 Console.WriteLine("Desktop "+Screen.PrimaryScreen.Bounds.Size);
                 var engine=new ModEngine(args[1],(n,text)=>Console.WriteLine("{0}% {1}",n,text));
                 if(args[0]=="--restore")engine.Restore();
-                else engine.Install(args[0]=="--install-georgia"?Parts.All:Parts.Recommended);
+                else engine.Install(args[0]=="--install-georgia"?Parts.Recommended|Parts.Georgia:Parts.Recommended);
                 return 0;
             }
             string initial=args.Length==1?args[0]:ModEngine.Discover(Application.StartupPath);

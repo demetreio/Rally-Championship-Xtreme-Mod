@@ -16,7 +16,8 @@ static inline BOOL rcxClassic(void){
         original=FALSE;
         if((uintptr_t)exe==0x400000){
             const IMAGE_NT_HEADERS *pe=(const IMAGE_NT_HEADERS*)(exe+((const IMAGE_DOS_HEADER*)exe)->e_lfanew);
-            original=pe->OptionalHeader.SizeOfImage==0x2a5000 &&
+            // Optional 29-car table adds a 24 KiB data section.
+            original=(pe->OptionalHeader.SizeOfImage==0x2a5000 || pe->OptionalHeader.SizeOfImage==0x2ab000) &&
                 !memcmp(exe+0xa73e4,"scottish2",10) &&
                 !memcmp(exe+0x9569e,"CreateRally8@4",14);
         }

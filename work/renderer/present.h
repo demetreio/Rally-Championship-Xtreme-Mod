@@ -53,6 +53,7 @@ static void compareLighting(Dev *d){
 }
 static HRESULT WINAPI dev_Present(IDirect3DDevice8 *self,const RECT *src,const RECT *dest,HWND win,const RGNDATA *dirty){
     Dev*d=(Dev*)self;
+    imprezaAvailable();
     driveFrame(d);
     uiViewport(d,FALSE);
     // The front end sometimes clears white. Mask only the unused menu margins.
