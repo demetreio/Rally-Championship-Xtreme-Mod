@@ -64,7 +64,7 @@ public class SetupForm : Form
 
         Panel header = Block(0, 0, W, 94, Navy);
         header.Paint += PaintHeader;
-        Caption(header, "MOD INSTALLER    /    3.5.2", 29, 13, 420, 22, 13, true, Orange);
+        Caption(header, "MOD INSTALLER    /    3.6.0", 29, 13, 420, 22, 13, true, Orange);
         Caption(header, "Rally Championship Xtreme", 27, 31, 515, 48, 32, true, Color.White);
 
         Caption(this, "Game folder", 28, 106, 170, 28, 16, true, Ink);
@@ -90,7 +90,7 @@ public class SetupForm : Form
         Caption(ready, "Choose your upgrades", 27, 5, 490, 34, 21, true, Ink);
         Button reset=MakeButton(ready,"Reset choices",578,5,134,34,false);
         reset.Click+=delegate { Defaults(); };
-        Caption(ready,"Always included   /   Display setup, centered menus, corrected HUD and automatic backup",
+        Caption(ready,"Always included   /   Display setup, centered menus, HUD fixes, race restart and backup",
                 28,39,684,24,14,false,Muted);
         fourK=Option(0, "4K launcher", "Render at 3840 \u00d7 2160 and scale to fit your screen.");
         cars=Option(1, "HD car textures", "Upgrade the bodywork, detailing and finish across the car collection.");

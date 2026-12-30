@@ -5,6 +5,7 @@
 #define RCX_CONTROLS_H
 #include "pad_menu.h"
 #include "pad_replay.h"
+#include "restart.h"
 #include "rumble.h"
 #include <stddef.h>
 
@@ -286,6 +287,7 @@ static void padPoll(void){
     int screen=RCX_FIELD(int,RCX_ADDR(0x61e9dc,0x607a0c));
     BOOL racing=screen==4 || screen==0x41;
     int mode=racing?(RCX_FIELD(int,RCX_ADDR(0x6260d4,0x60c1d0))?PAD_PAUSED:PAD_RACE):PAD_MENU;
+    if(screen==RACE_SCREEN && mode==PAD_PAUSED)restartPoll();
     if(pid!=GetCurrentProcessId() || IsIconic(fg))mode=PAD_OFF;
     XINPUT_GAMEPAD pad={0};
     int player=0;

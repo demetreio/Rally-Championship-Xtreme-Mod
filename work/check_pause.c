@@ -79,7 +79,7 @@ static void check(UINT w,UINT h,UINT rw,UINT rh,BOOL corner){
     Dev d={0};
     int paused=0;
     float fade=0;
-    DWORD rows[4]={0};
+    DWORD rows[17]={0};
     d.pause=(PauseMenu){&paused,&fade,rows,0};
     d.w=w;d.h=h;d.rw=rw;d.rh=rh;d.real=&device;
     d.anchor=corner;d.world=100;d.main=TRUE;d.flat=TRUE;
@@ -98,8 +98,10 @@ static void check(UINT w,UINT h,UINT rw,UINT rh,BOOL corner){
     CHECK(vp.Width==min(rw,rh*4/3));
     quad(&d,273,231,253,24,.001f);
     CHECK(!d.pause.centerY);
-    for(int extra=0;extra<=2;extra++){
-        rows[1]=extra==2;rows[3]=extra>=1;
+    for(int mask=0;mask<8;mask++){
+        rows[1]=mask&1;rows[3]=mask&2;
+        rows[15]=rows[16]=mask&4; // Restart background and button form one row.
+        int extra=!!rows[1]+!!rows[3]+!!rows[15];
         quad(&d,273,231,254,24,.001f);
         float top=y(0);
         CHECK_NEAR((x(0)+x(1))/2,rw*.5f);
@@ -107,14 +109,20 @@ static void check(UINT w,UINT h,UINT rw,UINT rh,BOOL corner){
         CHECK_NEAR(y(2)-y(0),24*s);
         quad(&d,273,303+24*extra,254,25,.001f);
         CHECK_NEAR((top+y(2))/2,rh*.5f);
-        quad(&d,274,256,252,22,.001f);
-        float cx=(x(0)+x(1))/2,cy=(y(0)+y(2))/2;
-        quad(&d,394,261,12,12,.5f);
-        CHECK_NEAR((x(0)+x(1))/2,cx);CHECK_NEAR((y(0)+y(2))/2,cy);
-        quad(&d,400,267,16,32,.001f);
-        CHECK_NEAR(x(0),cx);CHECK_NEAR(y(0),cy);
+        // Continue, then Restart when present, then the remaining native rows.
+        // The text and cursor hotspot must both land on the rendered button.
+        for(int row=0;row<3+extra;row++){
+            float mid=267+24*row;
+            quad(&d,274,mid-11,252,22,.001f);
+            float cx=(x(0)+x(1))/2,cy=(y(0)+y(2))/2;
+            CHECK_NEAR(cx,rw*.5f);CHECK_NEAR(cy,top+(36+24*row)*s);
+            quad(&d,394,mid-6,12,12,.5f);
+            CHECK_NEAR((x(0)+x(1))/2,cx);CHECK_NEAR((y(0)+y(2))/2,cy);
+            quad(&d,400,mid,16,32,.001f);
+            CHECK_NEAR(x(0),cx);CHECK_NEAR(y(0),cy);
+        }
         quad(&d,w-1,h-1,16,32,.001f);
-        CHECK(x(0)>cx && x(1)<=rw+.01f && y(2)<=rh+.01f);
+        CHECK(x(0)>rw*.5f && x(1)<=rw+.01f && y(2)<=rh+.01f);
         quad(&d,273,231,254,136,.001f);
         CHECK_NEAR((x(0)+x(1))/2,rw*.5f);CHECK_NEAR((y(0)+y(2))/2,rh*.5f);
     }

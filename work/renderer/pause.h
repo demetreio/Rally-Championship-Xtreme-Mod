@@ -15,12 +15,12 @@ static void pauseInit(PauseMenu *p){
     DWORD size=pe->OptionalHeader.SizeOfImage;
     // The existing pause flag also controls the dimmer. Optional race types
     // have one or two extra rows. Read only the presence of the row widgets.
-    if(size>=0x26d70c && !memcmp(exe+0xa6116,"CreateRally8@4",14) &&
+    if(size>=0x26d724 && !memcmp(exe+0xa6116,"CreateRally8@4",14) &&
        !memcmp(exe+0x62700,"\xd9\x44\x24\x04\xa1\xd4\x60\x62\x00",9)){
         p->paused=(const volatile int*)(exe+0x2260d4);
         p->fade=(const volatile float*)(exe+0x2260d8);
         p->widgets=(const volatile DWORD*)(exe+0x26d6e0);
-    }else if(size>=0x2537a4 && !memcmp(exe+0x9569e,"CreateRally8@4",14) &&
+    }else if(size>=0x2537bc && !memcmp(exe+0x9569e,"CreateRally8@4",14) &&
              !memcmp(exe+0x618d0,"\xd9\x44\x24\x04\xa1\xd0\xc1\x60\x00",9)){
         p->paused=(const volatile int*)(exe+0x20c1d0);
         p->fade=(const volatile float*)(exe+0x20c1d4);
@@ -59,7 +59,7 @@ static BOOL pauseQuad(PauseMenu *p,UINT w,UINT h,UINT rw,UINT rh,const float *sr
     if(sprite && fabsf(x-273)<.6f && fabsf(y-231)<.6f && fabsf(width-254)<.6f){
         if(fabsf(height-136)<.6f)p->centerY=231+136*.5f;
         else if(fabsf(height-24)<.6f){
-            int extra=p->widgets?!!p->widgets[1]+!!p->widgets[3]:0;
+            int extra=p->widgets?!!p->widgets[1]+!!p->widgets[3]+!!p->widgets[15]:0;
             p->centerY=231+(97+24*extra)*.5f;
         }
     }

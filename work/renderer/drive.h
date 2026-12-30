@@ -21,6 +21,16 @@ static BOOL driveLayout(void){
 static void driveFrame(Dev *d){
     DWORD now=GetTickCount();
     BOOL paused=d->pause.paused && *d->pause.paused;
+#ifdef RCX_CONTROLS
+    // Launchers using the original controls have no post-input callback.
+    if(paused && !padReady && FIELD(RCX_ADDR(0x61e9dc,0x607a0c))==RACE_SCREEN)restartPoll();
+    // A restart reloads the same course without passing through the garage.
+    if(restart.clean){
+        d->dirt=(CarDirt){.enabled=d->dirt.enabled,.tick=now};
+        d->tracked=FALSE;
+        restart.clean=FALSE;
+    }
+#endif
     Verge *v=d->verge;
     BOOL terrain=v && v->painted && v->frame==d->frame;
     UINT course=0;

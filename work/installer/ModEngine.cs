@@ -24,7 +24,8 @@ public sealed class ModEngine {
     const string ImprezaVersion="RCX 3.4.0";
     const string MustangPreviewVersion="RCX 3.5.0";
     const string CabinPreviewVersion="RCX 3.5.1";
-    const string CurrentVersion="RCX 3.5.2";
+    const string MustangVersion="RCX 3.5.2";
+    const string CurrentVersion="RCX 3.6.0";
     // Keep the installed file list and hashes specific to each release.
     // Before 3.2.7 non-Georgian setups shared the 3.0 stamp. All new
     // setups need a version so restore can reproduce both launcher layouts.
@@ -48,6 +49,7 @@ public sealed class ModEngine {
         {ImprezaVersion,"manifest"},
         {MustangPreviewVersion,"manifest"},
         {CabinPreviewVersion,"manifest"},
+        {MustangVersion,"manifest"},
         {CurrentVersion,"manifest"}
     };
     static Parts ReadParts(string[] stamp){
@@ -55,7 +57,9 @@ public sealed class ModEngine {
         if(stamp.Length!=6 || !Int32.TryParse(stamp[5],out value))
             throw new InvalidDataException("This backup has no valid component list.");
         var parts=(Parts)value;
-        if(stamp[0]!=CurrentVersion && stamp[0]!=CabinPreviewVersion && stamp[0]!=MustangPreviewVersion && (parts.HasFlag(Parts.Mustang) ||
+        bool supportsMustang=stamp[0]==CurrentVersion || stamp[0]==MustangVersion ||
+                             stamp[0]==CabinPreviewVersion || stamp[0]==MustangPreviewVersion;
+        if(!supportsMustang && (parts.HasFlag(Parts.Mustang) ||
            (parts.HasFlag(Parts.Impreza) && stamp[0]!=ImprezaVersion)))
             throw new InvalidDataException("Unexpected car upgrade in an older backup.");
         Options.Validate(parts);

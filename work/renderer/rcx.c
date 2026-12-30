@@ -75,7 +75,7 @@ __declspec(dllexport) IDirect3D8 * WINAPI CreateRally8(UINT sdk){
     o->iface.lpVtbl=&api_methods;o->real=real;o->refs=1;
     debug=GetFileAttributesA("RCX-Trace.txt")!=INVALID_FILE_ATTRIBUTES;
     if(!logfile)logfile=fopen("RCX-Graphics.log","w");
-    trace("RCX Graphics 3.5.2 / Direct3D device API %u",sdk);
+    trace("RCX Graphics 3.6.0 / Direct3D device API %u",sdk);
 #ifdef RCX_CONTROLS
     padInit();
 #endif
@@ -143,6 +143,10 @@ static void setup(Dev *d,D3DPRESENT_PARAMETERS *pp){
     IDirect3DDevice8 *r=d->real;
     initVerge(d);
     pauseInit(&d->pause);
+#ifdef RCX_CONTROLS
+    // The native pause panel is available with or without remapped input.
+    if(d->pause.paused && !restart.create)restartInit((const BYTE*)GetModuleHandleW(NULL));
+#endif
     dirtInit(&d->dirt);
     motorInit(&d->audio);
     d->liveCar=driveLayout();

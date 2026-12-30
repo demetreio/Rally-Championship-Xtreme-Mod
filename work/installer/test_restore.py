@@ -42,6 +42,15 @@ MUSTANG_351 = {
     'Data/Cars/ford mustang65.rcx': 'a4cd4ddc772e5b4f974d2d5523625cc1a2e343fa2cad1c965e2d77b506961d9c',
     'Data/Cars/ford mustang65_arcade.rcx': '7c53fdb52f92ef8b7b3e30af525f2d6d81abc2317a6db72d9dbb0b4cf7cd47d7',
 }
+SETUP_352 = '7faea45f0110dd540e0c4202525ae53dfa30d105860272a4632ca81c240badee'
+RENDERER_352 = '1b9113a429c8fa2730d4df1afe10f970ce33a4834a7129856816d8b11b4def2b'
+GEORGIA_RENDERER_352 = '1e1e443ebb2f350cc6460558d8f549b62acc2c1dcfc9ec0d6d188832cfcae83a'
+PREVIOUS_SETUPS = {
+    SETUP_340: ('3.4.0', RENDERER_340, RENDERER_340),
+    SETUP_350: ('3.5.0', RENDERER_350, GEORGIA_RENDERER_350),
+    SETUP_351: ('3.5.1', RENDERER_351, GEORGIA_RENDERER_351),
+    SETUP_352: ('3.5.2', RENDERER_352, GEORGIA_RENDERER_352),
+}
 STRATOS_INTERIOR = 'd07f562c64898bbc648751357383a1c974bd4f245150a8ff9e0e5e11795c9bb7'
 DONORS = {'impreza': 'subaru impreza01', 'mustang': 'lancia stratos'}
 MODELS = {'impreza': 'subaru impreza04', 'mustang': 'ford mustang65'}
@@ -470,13 +479,10 @@ def check_variant(target, before, parts, setup_hash):
     expected = before | upgrades(parts)
     # A previous installer carries its own renderer, independent of the
     # current cached build. Verify the last public version during migration.
-    if setup_hash == SETUP_340:
-        expected['rcx8.dll'] = RENDERER_340
-    elif setup_hash == SETUP_350:
-        expected['rcx8.dll'] = GEORGIA_RENDERER_350 if 'georgia' in parts else RENDERER_350
-    elif setup_hash == SETUP_351:
-        expected['rcx8.dll'] = GEORGIA_RENDERER_351 if 'georgia' in parts else RENDERER_351
-    version = {SETUP_340: '3.4.0', SETUP_350: '3.5.0', SETUP_351: '3.5.1'}.get(setup_hash, '3.5.2')
+    version = '3.6.0'
+    if setup_hash in PREVIOUS_SETUPS:
+        version, base_renderer, georgia_renderer = PREVIOUS_SETUPS[setup_hash]
+        expected['rcx8.dll'] = georgia_renderer if 'georgia' in parts else base_renderer
     if (target/BACKUP/'Installed.txt').read_text().splitlines()[0] != 'RCX '+version:
         raise RuntimeError(f'Missing {version} backup record')
     display = (target/CONFIG).read_bytes()

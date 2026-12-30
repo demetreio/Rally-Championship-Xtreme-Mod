@@ -6,7 +6,7 @@
 static BYTE image[0x690000];
 static DWORD ticks;
 static BOOL background;
-#define RCX_FIELD(t,a) (*(t*)(image+(a)))
+#define RCX_FIELD(t,a) (*(t*)(image+(uintptr_t)(a)))
 #define FIELD(a) RCX_FIELD(int,a)
 #define GetTickCount() ticks
 #define GetForegroundWindow() ((HWND)1)
@@ -29,6 +29,48 @@ static void frame(Dev *d){
     for(int i=0;i<2;i++)d->audio.blocks[(d->audio.next+i)%MOTOR_QUEUE].dwFlags=WHDR_DONE;
     ticks+=20;driveFrame(d);
 }
+
+#ifdef RCX_CONTROLS
+static unsigned prompts;
+static DWORD __fastcall unexpectedRow(DWORD parent,int x,int y,int width,DWORD style,int flags,const char *label){
+    assert(0 && "Restart was already selected");
+    return 0;
+}
+static void __fastcall confirmRestart(int id){
+    assert(id==0x3cb);
+    prompts++;
+    for(int i=11;i<=14;i++)RACE_WIDGET(i)=0x10000+256*i;
+}
+static void checkRestart(Dev *d){
+    // Keep the course fixed so switching stages cannot clear the dirt for us.
+    for(int i=0;i<60;i++){d->verge->cz+=.5f;frame(d);}
+    float held=d->dirt.metres;
+    assert(held>30 && d->dirt.step);
+    FIELD(RCX_ADDR(0x61e9dc,0x607a0c))=RACE_SCREEN;
+    FIELD(RCX_ADDR(0x6260d4,0x60c1d0))=1;
+    FIELD(RCX_ADDR(0x68ce4c,0x672d2c))=0x57;
+    FIELD(RCX_ADDR(0x68ce78,0x672d58))=1;
+    FIELD(RCX_ADDR(0x4c4404,0x4b39f8))=4;
+    restart=(Restart){.create=unexpectedRow,.confirm=confirmRestart};
+    PAUSE_NEXT=-1;PAUSE_DIALOG=1;PAUSE_CHOICE=PAUSE_RESTART;
+
+    // A pending prompt belongs to the post-input callback when installed.
+    padReady=TRUE;frame(d);
+    assert(!prompts && PAUSE_CHOICE==PAUSE_RESTART);
+    padReady=FALSE;frame(d);frame(d);
+    assert(prompts==1 && !strcmp(RCX_FIELD(const char *,RACE_WIDGET(12)+0x50),"Restart race?"));
+    assert(d->dirt.metres==held && !restart.clean);
+    PAUSE_RESULT=PAUSE_CHOICE;
+    restartClick(RACE_WIDGET(13),1);
+    assert(restart.clean && PAUSE_NEXT==1);
+    FIELD(RCX_ADDR(0x6260d4,0x60c1d0))=0;
+    frame(d);
+    assert(!restart.clean && d->dirt.enabled && d->dirt.course==17);
+    assert(!d->dirt.step && !d->dirt.metres);
+    d->verge->cz+=.5f;frame(d);
+    assert(fabsf(d->dirt.metres-.5f)<.01f);
+}
+#endif
 
 int main(void){
     Dev d={0};
@@ -70,6 +112,9 @@ int main(void){
     Verge terrain={.number=17,.painted=TRUE};
     d.liveCar=FALSE;d.verge=&terrain;frame(&d);terrain.cz=.5f;frame(&d);
     assert(d.dirt.course==17 && fabsf(d.dirt.metres-.5f)<.01f && !d.audio.playing);
+#ifdef RCX_CONTROLS
+    checkRestart(&d);
+#endif
     motorFreeBank(&d.audio.bank);
     puts("Driving verified through load, slip, pause, replay, focus, stage switch, mute, menu and terrain fallback.");
     return 0;
