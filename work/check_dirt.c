@@ -128,7 +128,8 @@ int main(void){
         free(data);
         count++;
     }
-    CHECK(!ferror(stdin) && count==56);
+    // Each optional car has a race and an arcade exterior.
+    CHECK(!ferror(stdin) && (count==56 || count==58 || count==60));
     printf("Verified %lu car exteriors, alpha, clean originals, environments, dirt buildup and reset.\n",count);
     CALL(real,Release);CALL(api,Release);DestroyWindow(window);
     return 0;

@@ -1,4 +1,7 @@
 typedef struct {float x,y,z,w,u,v;} Quad;
+#ifdef RCX_LOCAL_SHOTS
+#include "localshot.h"
+#endif
 #ifdef RCX_GEORGIA
 #include "georgia.h"
 #endif
@@ -53,7 +56,7 @@ static void compareLighting(Dev *d){
 }
 static HRESULT WINAPI dev_Present(IDirect3DDevice8 *self,const RECT *src,const RECT *dest,HWND win,const RGNDATA *dirty){
     Dev*d=(Dev*)self;
-    imprezaAvailable();
+    garageAvailable();
     driveFrame(d);
     uiViewport(d,FALSE);
     // The front end sometimes clears white. Mask only the unused menu margins.
@@ -64,6 +67,10 @@ static HRESULT WINAPI dev_Present(IDirect3DDevice8 *self,const RECT *src,const R
     }
 #ifdef RCX_GEORGIA
     gePresent(d);
+#endif
+#ifdef RCX_LOCAL_SHOTS
+    // Capture the complete frame before downsampling the 4K scene.
+    localShot(d);
 #endif
     if(d->uhd)resolveFrame(d);
     if((debug && d->frame%500==0 && d->frame<100000)||d->frame==30){

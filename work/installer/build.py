@@ -141,7 +141,8 @@ def compile_source_tool():
     tool = scratch/'StageSource.exe'
     inputs = [work/'codec'/(name+'.cs') for name in codec]+[src/name for name in
              ('Assets.cs','Archive.cs','Georgia.cs','GeorgiaSource.cs','TreeCollision.cs',
-              'Impreza.cs','ImprezaMesh.cs','ImprezaLivery.cs','ImprezaSlot.cs')]+[digest_source()]
+              'Impreza.cs','ImprezaMesh.cs','ImprezaLivery.cs','ImprezaSlot.cs',
+              'Mustang.cs','MustangMesh.cs','MustangBody.cs','MustangPaint.cs','MustangCabin.cs')]+[digest_source()]
     subprocess.run([compiler,'/nologo','/codepage:65001','/optimize+','/platform:x64',
                     '/main:GeorgiaSource','/define:BUILD_TEMPLATE','/r:System.Drawing.dll',
                     '/r:System.Windows.Forms.dll','/r:System.Web.Extensions.dll',

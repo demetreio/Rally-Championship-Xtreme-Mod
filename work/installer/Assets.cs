@@ -12,7 +12,7 @@ using System.Threading.Tasks;
 [Flags]
 public enum Parts {
     Core=0, Cars=1, Stages=2, Trees=4, FourK=8, Controls=16, Georgia=32, Impreza=64,
-    Recommended=Cars|Stages|Trees|FourK|Controls, All=Recommended|Georgia|Impreza
+    Mustang=128, Recommended=Cars|Stages|Trees|FourK|Controls, All=Recommended|Georgia|Impreza|Mustang
 }
 
 internal static class Options {
@@ -34,6 +34,7 @@ internal static class Options {
             case "controls": choice|=Parts.Controls;break;
             case "georgia": choice|=Parts.Georgia;break;
             case "impreza": choice|=Parts.Impreza;break;
+            case "mustang": choice|=Parts.Mustang;break;
             default: throw new ArgumentException("Unknown component: "+name);
             }
         }
@@ -46,11 +47,18 @@ internal static class Options {
         if(choice.HasFlag(Parts.Stages))space+=choice.HasFlag(Parts.Trees)?1700:1450;
         if(choice.HasFlag(Parts.Georgia))space+=180;
         if(choice.HasFlag(Parts.Impreza))space+=20;
+        if(choice.HasFlag(Parts.Mustang))space+=20;
         return space;
     }
     internal static string Space(Parts choice,long playerBytes=0){
         long mb=Megabytes(choice)+(playerBytes+999999)/1000000;
         return mb<1000 ? mb+" MB" : (mb/1000m).ToString("0.##",CultureInfo.InvariantCulture)+" GB";
+    }
+    // Both 29-car rosters use ID 28 for different cars. Keep each roster's
+    // saves separate and use the same suffix in setup and both launchers.
+    internal static string PlayerSuffix(bool impreza,bool mustang){
+        if(mustang)return impreza?"30":"65";
+        return impreza?"04":null;
     }
 }
 
@@ -83,7 +91,7 @@ internal sealed partial class Assets : IDisposable {
         internal string Before,After;
         internal int Config=-1,TreeMap=-1;
         internal string Template,MapHash;
-        internal bool Optional,Impreza;
+        internal bool Optional,Impreza,Mustang;
         internal readonly List<string[]> Jobs=new List<string[]>();
         internal FileSpec(string name,string before,string after) {
             Name=name;Before=before;After=after;
@@ -144,7 +152,7 @@ internal sealed partial class Assets : IDisposable {
         Files.Add(new FileSpec("Rally.exe",BaseHash,""));
     }
     FileSpec georgiaTemplate;
-    bool filtered,addImpreza;
+    bool filtered,addImpreza,addMustang;
     internal void SelectParts(Parts parts,string georgiaManifest="manifest"){
         if(filtered)return; // Recover may run on the same instance after an interrupted swap.
         Options.Validate(parts);
@@ -161,9 +169,11 @@ internal sealed partial class Assets : IDisposable {
                 return !stages && !(Georgian && f.Name=="Data/RCX-Grass/woods.bin");
             return f.Name=="Rally4K.exe" && !parts.HasFlag(Parts.FourK);
         });
-        // Add the separate car after filtering the optional HD texture jobs.
+        // Add the new cars after filtering the optional HD texture jobs.
         addImpreza=parts.HasFlag(Parts.Impreza);
+        addMustang=parts.HasFlag(Parts.Mustang);
         if(addImpreza)EnableImpreza();
+        if(addMustang)EnableMustang();
         // Only cache materials that are actually used in this installation.
         uses.Clear();
         foreach(var file in Files.Concat(georgiaTemplate==null?new FileSpec[0]:new[]{georgiaTemplate}))
@@ -276,7 +286,7 @@ internal sealed partial class Assets : IDisposable {
                         throw new InvalidDataException("Original edition 4K verification failed.");
                     if(Georgian)AddOriginalCourses(exe);
                     if(controls)AddControls(exe,true);
-                    if(addImpreza)exe=PatchImpreza(exe);
+                    if(addImpreza || addMustang)exe=PatchCars(exe,addImpreza,addMustang);
                     Launchers.Add(f.Name,exe);
                     f.After=Hash(exe);
                     continue;
@@ -328,7 +338,7 @@ internal sealed partial class Assets : IDisposable {
                         throw new InvalidDataException("Unknown tyre particle layout.");
                     Put(exe,0xa1d18,BitConverter.GetBytes(3.6f));
                 }
-                if(addImpreza)exe=PatchImpreza(exe);
+                if(addImpreza || addMustang)exe=PatchCars(exe,addImpreza,addMustang);
                 Launchers.Add(f.Name,exe);
                 f.After=Hash(exe);
             }
@@ -363,6 +373,7 @@ internal sealed partial class Assets : IDisposable {
     internal byte[] Generate(FileSpec f,string path,string staged=null) {
         if(Launchers.ContainsKey(f.Name))return Launchers[f.Name];
         if(f.Impreza)return GenerateImpreza(f,path);
+        if(f.Mustang)return GenerateMustang(f,path);
         if(f.Optional)return StageFile(f,path,staged);
         if(f.Name=="Data/RCX-Grass/woods.bin"){
             using(var src=new MemoryStream(Get("trees.png")))using(var dst=new MemoryStream()){

@@ -5,7 +5,8 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 [assembly:AssemblyTitle("Rally Championship Xtreme Mod Setup")]
 [assembly:AssemblyDescription("Component installer and restore utility for Rally Championship Xtreme")]
-[assembly:AssemblyVersion("3.4.0.0")]
+[assembly:AssemblyVersion("3.5.2.0")]
+[assembly:AssemblyInformationalVersion("3.5.2")]
 
 static class Program {
     // A standalone Georgian profile can have the controller build without a setup backup.

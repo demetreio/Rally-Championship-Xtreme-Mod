@@ -21,7 +21,10 @@ public sealed class ModEngine {
         return version==GeorgiaVersion || version==TreesGeorgia || version==LegacyGeorgia;
     }
     const string Modular="RCX 3.0";
-    const string CurrentVersion="RCX 3.4.0";
+    const string ImprezaVersion="RCX 3.4.0";
+    const string MustangPreviewVersion="RCX 3.5.0";
+    const string CabinPreviewVersion="RCX 3.5.1";
+    const string CurrentVersion="RCX 3.5.2";
     // Keep the installed file list and hashes specific to each release.
     // Before 3.2.7 non-Georgian setups shared the 3.0 stamp. All new
     // setups need a version so restore can reproduce both launcher layouts.
@@ -42,6 +45,9 @@ public sealed class ModEngine {
         {"RCX 3.3.3","manifest"},
         {"RCX 3.3.4","manifest"},
         {"RCX 3.3.5","manifest"},
+        {ImprezaVersion,"manifest"},
+        {MustangPreviewVersion,"manifest"},
+        {CabinPreviewVersion,"manifest"},
         {CurrentVersion,"manifest"}
     };
     static Parts ReadParts(string[] stamp){
@@ -49,7 +55,8 @@ public sealed class ModEngine {
         if(stamp.Length!=6 || !Int32.TryParse(stamp[5],out value))
             throw new InvalidDataException("This backup has no valid component list.");
         var parts=(Parts)value;
-        if(parts.HasFlag(Parts.Impreza) && stamp[0]!=CurrentVersion)
+        if(stamp[0]!=CurrentVersion && stamp[0]!=CabinPreviewVersion && stamp[0]!=MustangPreviewVersion && (parts.HasFlag(Parts.Mustang) ||
+           (parts.HasFlag(Parts.Impreza) && stamp[0]!=ImprezaVersion)))
             throw new InvalidDataException("Unexpected car upgrade in an older backup.");
         Options.Validate(parts);
         return parts;
@@ -214,10 +221,13 @@ public sealed class ModEngine {
             var path=At(root,f);
             // Check every donor before building the more expensive scenery.
             // A restore must also work if these read-only inputs are missing.
-            if(f.Impreza){
-                string source=Path.Combine(root,f.Name.Replace("impreza04","impreza01"));
+            if(f.Impreza || f.Mustang){
+                string source=Path.Combine(root,f.Mustang?f.Name.Replace("ford mustang65","lancia stratos"):
+                                                         f.Name.Replace("impreza04","impreza01"));
                 NoLink(source);
-                Require(File.Exists(source),"The 2004 Impreza needs the original 2001 Impreza files. "+
+                string donor=f.Mustang?"The 1965 Mustang needs the original Lancia Stratos files. ":
+                                       "The 2004 Impreza needs the original 2001 Impreza files. ";
+                Require(File.Exists(source),donor+
                         "Choose a complete game folder or turn off the car upgrade.\n"+source);
             }
             if(f.Before==null)
@@ -245,20 +255,20 @@ public sealed class ModEngine {
     }
     public void Install(Parts choice){Exclusive(false,choice);}
     public void Restore(){Exclusive(true,Parts.Core);}
-    // Stock launchers cannot resolve car 28. The extended game has separate
-    // save paths. Seed each missing file only, outside the restore inventory.
+    // Stock launchers cannot resolve the new car IDs. Always seed from stock
+    // and copy missing files only, outside the restore inventory.
     // The dry pass counts the additional space before any setup work starts.
-    long ImprezaProgress(bool copy){
+    long PlayerProgress(string suffix,bool copy){
         string data=Path.Combine(root,"Data");
         string temp=copy?Path.Combine(staged,"PlayerData.tmp"):null;
         checked{
-            return SeedFolder(Path.Combine(data,"SavedGames"),Path.Combine(data,"Saved04"),temp)
-                + SeedFolder(Path.Combine(data,"Profiles"),Path.Combine(data,"Garage04"),temp)
-                + SeedFolder(Path.Combine(data,"Replays"),Path.Combine(data,"Clips04"),temp)
-                + SeedFile(Path.Combine(data,"RallyRecords.dat"),Path.Combine(data,"Rally04.dat"),temp)
-                + SeedFile(Path.Combine(data,"TrackRecords.dat"),Path.Combine(data,"Track04.dat"),temp)
-                + SeedFile(Path.Combine(data,"GlobalData.dat"),Path.Combine(data,"Global04.dat"),temp)
-                + SeedFile(Path.Combine(data,"TrackTimes.dat"),Path.Combine(data,"Times04.dat"),temp);
+            return SeedFolder(Path.Combine(data,"SavedGames"),Path.Combine(data,"Saved"+suffix),temp)
+                + SeedFolder(Path.Combine(data,"Profiles"),Path.Combine(data,"Garage"+suffix),temp)
+                + SeedFolder(Path.Combine(data,"Replays"),Path.Combine(data,"Clips"+suffix),temp)
+                + SeedFile(Path.Combine(data,"RallyRecords.dat"),Path.Combine(data,"Rally"+suffix+".dat"),temp)
+                + SeedFile(Path.Combine(data,"TrackRecords.dat"),Path.Combine(data,"Track"+suffix+".dat"),temp)
+                + SeedFile(Path.Combine(data,"GlobalData.dat"),Path.Combine(data,"Global"+suffix+".dat"),temp)
+                + SeedFile(Path.Combine(data,"TrackTimes.dat"),Path.Combine(data,"Times"+suffix+".dat"),temp);
         }
     }
     static long SeedFolder(string source,string target,string temp){
@@ -306,7 +316,8 @@ public sealed class ModEngine {
         a.MatchEdition(name=>Path.Combine(root,name));
         progress(3,"Verifying the selected game files");
         Originals(a);
-        long playerBytes=choice.HasFlag(Parts.Impreza)?ImprezaProgress(false):0;
+        string suffix=Options.PlayerSuffix(choice.HasFlag(Parts.Impreza),choice.HasFlag(Parts.Mustang));
+        long playerBytes=suffix!=null?PlayerProgress(suffix,false):0;
         Require(new DriveInfo(Path.GetPathRoot(root)).AvailableFreeSpace>=Options.Megabytes(choice)*1000000L+playerBytes,
                 "Please free at least "+Options.Space(choice,playerBytes)+" on the game drive and try again.");
         string building=Path.Combine(store,"Building.txt"),prepared=Path.Combine(store,"Prepared.txt");
@@ -322,6 +333,7 @@ public sealed class ModEngine {
                     f.Name.StartsWith("Data/Levels/")?"Building stages":"Preparing files";
                 if(f.Optional)status="Adding Georgian Rally";
                 if(f.Impreza)status="Adding the 2004 Impreza";
+                if(f.Mustang)status="Adding the 1965 Mustang";
                 progress(pc,status+"  /  "+Path.GetFileName(f.Name));
                 byte[] bytes=a.Generate(f,At(root,f),staged);
                 string path=At(staged,f);
@@ -331,9 +343,9 @@ public sealed class ModEngine {
             }
             progress(90,"Rechecking the game before switching files");
             SafePaths(a);Originals(a);CheckGame();
-            if(choice.HasFlag(Parts.Impreza)){
+            if(suffix!=null){
                 progress(90,"Preparing separate saves, profiles, records and replays");
-                ImprezaProgress(true);
+                PlayerProgress(suffix,true);
                 CheckGame();
             }
             Move(building,prepared);
@@ -377,6 +389,16 @@ public sealed class ModEngine {
         Parts choice=modular?ReadParts(stamp):Parts.Core;
         if(modular)a.SelectParts(choice,manifest);
         else if(IsGeorgia(stamp[0]))a.EnableGeorgia("legacy");
+        if((stamp[0]==MustangPreviewVersion || stamp[0]==CabinPreviewVersion) && choice.HasFlag(Parts.Mustang)){
+            // Each preview generated different body and cockpit archives.
+            bool first=stamp[0]==MustangPreviewVersion;
+            a.Files.Single(f=>f.Name=="Data/Cars/ford mustang65.rcx").After=first?
+                "0111ee3b415e742fa41b5c5544cac3eaf0fc09b2ecea3e9a96343fecd79725a6":
+                "a4cd4ddc772e5b4f974d2d5523625cc1a2e343fa2cad1c965e2d77b506961d9c";
+            a.Files.Single(f=>f.Name=="Data/Cars/ford mustang65_arcade.rcx").After=first?
+                "884181df0cc0bb66f2823dd9f65aed83d0f98f818ed0abf246ef6c238fd912c3":
+                "7c53fdb52f92ef8b7b3e30af525f2d6d81abc2317a6db72d9dbb0b4cf7cd47d7";
+        }
         bool controls=modular?choice.HasFlag(Parts.Controls):stamp[0]==Version || stamp[0]==GeorgiaVersion;
         if(!modular && (controls || stamp[0]==TreesBase || stamp[0]==TreesGeorgia))a.EnableSolidTrees();
         if(stamp[0]==LegacyGeorgia){
@@ -451,7 +473,7 @@ public sealed class ModEngine {
             string temp=At(staged,f);
             if(File.Exists(temp))File.Delete(temp);
         }
-        if(choice.HasFlag(Parts.Impreza)){
+        if((choice&(Parts.Impreza|Parts.Mustang))!=0){
             string temp=Path.Combine(staged,"PlayerData.tmp");
             NoLink(temp);
             if(File.Exists(temp))File.Delete(temp);

@@ -15,14 +15,14 @@ public class SetupForm : Form
     private static readonly Color Teal = Color.FromArgb(0, 100, 97);
     private static readonly Color Orange = Color.FromArgb(255, 158, 70);
     private static readonly Color Edge = Color.FromArgb(196, 203, 202);
-    private const int W = 740, H = 632;
+    private const int W = 740, H = 658, BodyHeight = H - 191 - 79;
     private const string ProjectUrl = "https://github.com/demetreio/Rally-Championship-Xtreme-Mod";
     private readonly float scale;
     private readonly Label location, state, foot, task, percentage;
     private readonly Panel ready, manage, recovery, working;
     private readonly Button browse, action, close, controlsButton;
     private readonly ProgressBar bar;
-    private readonly CheckBox georgia,cars,stages,trees,controls,fourK,impreza;
+    private readonly CheckBox georgia,cars,stages,trees,controls,fourK,impreza,mustang;
     private readonly Button gameButton,uhdButton;
     private readonly Label advice,selection,scaleHint;
     private bool classic,cd;
@@ -64,7 +64,7 @@ public class SetupForm : Form
 
         Panel header = Block(0, 0, W, 94, Navy);
         header.Paint += PaintHeader;
-        Caption(header, "MOD INSTALLER    /    3.4.0", 29, 13, 420, 22, 13, true, Orange);
+        Caption(header, "MOD INSTALLER    /    3.5.2", 29, 13, 420, 22, 13, true, Orange);
         Caption(header, "Rally Championship Xtreme", 27, 31, 515, 48, 32, true, Color.White);
 
         Caption(this, "Game folder", 28, 106, 170, 28, 16, true, Ink);
@@ -86,7 +86,7 @@ public class SetupForm : Form
         };
         DragDrop += DropGame;
 
-        ready = Block(0, 191, W, 362, Paper);
+        ready = Block(0, 191, W, BodyHeight, Paper);
         Caption(ready, "Choose your upgrades", 27, 5, 490, 34, 21, true, Ink);
         Button reset=MakeButton(ready,"Reset choices",578,5,134,34,false);
         reset.Click+=delegate { Defaults(); };
@@ -98,12 +98,13 @@ public class SetupForm : Form
         trees=Option(3, "Solid tree trunks", "Add collisions to the extra trees on the original stages.");
         controls=Option(4, "Xbox and keyboard", "Use analog steering and triggers, then set your own driving controls.");
         georgia=Option(5, "Georgian Rally", "Add Sabaduri Forest (6.17 km) and Turtle Lake Uphill (2.56 km).");
-        impreza=Option(6, "2004 Subaru Impreza WRX STI", "Keep all 28 cars. Play with separate copies of your saves, profiles, records and replays.",true);
-        foreach (CheckBox check in new[]{fourK,cars,stages,trees,controls,georgia,impreza})
+        impreza=Option(6, "2004 Subaru Impreza WRX STI", "Add a 320 bhp, six-speed rally car with all-wheel drive to the WRC class.");
+        mustang=Option(7, "1965 Ford Mustang Fastback GT", "Add a 271 bhp V8 with four gears and rear-wheel drive to the Classic class.");
+        foreach (CheckBox check in new[]{fourK,cars,stages,trees,controls,georgia,impreza,mustang})
             check.CheckedChanged+=delegate { UpdateFooter(); };
-        advice=Caption(ready,"",28,323,684,35,13,true,Teal);
+        advice=Caption(ready,"",28,351,684,35,13,true,Teal);
 
-        manage = Block(0,191,W,362,Paper);
+        manage = Block(0,191,W,BodyHeight,Paper);
         Caption(manage,"Ready to race",27,6,470,36,22,true,Ink);
         controlsButton = MakeButton(manage,"&Controls\u2026",568,5,144,38,false);
         controlsButton.Click += delegate {
@@ -113,17 +114,17 @@ public class SetupForm : Form
         gameButton=PlayButton(28,"Play","Rally.exe",true);
         uhdButton=PlayButton(376,"Play in 4K"+Environment.NewLine+"3840 \u00d7 2160","Rally4K.exe",false);
         scaleHint=Caption(manage,"",28,154,684,25,14,false,Muted);
-        Panel summary=Block(28,186,684,166,Color.White,manage);
+        Panel summary=Block(28,186,684,192,Color.White,manage);
         Caption(summary,"INSTALLED UPGRADES",16,10,610,23,13,true,Teal);
-        selection=Caption(summary,"",16,36,650,47,16,true,Ink);
-        stagePath=Caption(summary,"",16,83,650,44,14,false,Ink);
-        Caption(summary,"To change upgrades, restore your original files and run setup again.",16,130,650,25,14,false,Muted);
+        selection=Caption(summary,"",16,34,650,74,16,true,Ink);
+        stagePath=Caption(summary,"",16,108,650,46,14,false,Ink);
+        Caption(summary,"To change upgrades, restore your original files and run setup again.",16,156,650,25,14,false,Muted);
 
-        recovery = Block(0,191,W,362,Paper);
+        recovery = Block(0,191,W,BodyHeight,Paper);
         Caption(recovery,"Restore your original game files",28,38,684,34,21,true,Ink);
         Caption(recovery,"A previous operation did not finish. Close the game and restore the backup before installing again.",
             28,80,675,65,16,false,Muted);
-        working = Block(0,191,W,362,Paper);
+        working = Block(0,191,W,BodyHeight,Paper);
         task = Caption(working,"",28,54,568,58,18,true,Ink);
         task.AutoEllipsis = true;
         percentage = Caption(working,"",604,54,108,58,22,true,Teal);
@@ -135,8 +136,8 @@ public class SetupForm : Form
         Caption(working,"Keep this window open. Setup verifies your files before applying changes.",
             28,164,674,52,15,false,Muted);
 
-        Block(0,553,W,1,Edge);
-        Panel footer=Block(0,554,W,78,Color.White);
+        Block(0,H-79,W,1,Edge);
+        Panel footer=Block(0,H-78,W,78,Color.White);
         foot=Caption(footer,"",28,9,355,60,14,false,Muted);
         close=MakeButton(footer,"Close",396,17,110,44,false);
         close.Click+=delegate { Close(); };
@@ -218,14 +219,13 @@ public class SetupForm : Form
         b.FlatAppearance.MouseOverBackColor = primary ? Color.FromArgb(0, 82, 81) : Color.FromArgb(235, 242, 240);
         b.FlatAppearance.MouseDownBackColor = primary ? Navy : Color.FromArgb(217, 232, 229);
     }
-    private CheckBox Option(int index,string title,string detail,bool wide=false)
+    private CheckBox Option(int index,string title,string detail)
     {
-        Panel row=Block(28+348*(index%2),67+72*(index/2),wide?684:336,wide?41:67,Color.White,ready);
+        Panel row=Block(28+348*(index%2),67+72*(index/2),336,67,Color.White,ready);
         CheckBox check=new CheckBox { Text=title, Font=Face(16,true), ForeColor=Ink,
-            Cursor=Cursors.Hand, Bounds=wide?Box(14,0,290,41):Box(14,2,311,24), AccessibleDescription=detail };
+            Cursor=Cursors.Hand, Bounds=Box(14,2,311,24), AccessibleDescription=detail };
         row.Controls.Add(check);
-        var label=wide?Caption(row,detail,310,0,360,41,14,false,Muted):
-            Caption(row,detail,33,25,293,40,14,false,Muted);
+        var label=Caption(row,detail,33,25,293,42,14,false,Muted);
         label.Cursor=Cursors.Hand;
         label.Click+=delegate { if(check.Enabled)check.Checked=!check.Checked; };
         check.EnabledChanged+=delegate {label.ForeColor=check.Enabled?Muted:Color.Gray;};
@@ -246,6 +246,7 @@ public class SetupForm : Form
         controls.Checked=defaults.HasFlag(Parts.Controls);
         georgia.Checked=defaults.HasFlag(Parts.Georgia);
         impreza.Checked=defaults.HasFlag(Parts.Impreza);
+        mustang.Checked=defaults.HasFlag(Parts.Mustang);
         UpdateFooter();
     }
     private Parts Selected()
@@ -253,7 +254,7 @@ public class SetupForm : Form
         return (cars.Checked?Parts.Cars:0) | (stages.Checked?Parts.Stages:0) |
             (stages.Checked && trees.Checked?Parts.Trees:0) | (fourK.Checked?Parts.FourK:0) |
             (controls.Checked?Parts.Controls:0) | (georgia.Checked?Parts.Georgia:0) |
-            (impreza.Checked?Parts.Impreza:0);
+            (impreza.Checked?Parts.Impreza:0) | (mustang.Checked?Parts.Mustang:0);
     }
     private Button PlayButton(int x,string title,string exe,bool primary)
     {
@@ -292,14 +293,18 @@ public class SetupForm : Form
         if(hasControls)installed.Add("Xbox and keyboard");
         if(p.HasFlag(Parts.Georgia))installed.Add("Georgian Rally");
         if(p.HasFlag(Parts.Impreza))installed.Add("2004 Impreza WRX STI");
+        if(p.HasFlag(Parts.Mustang))installed.Add("1965 Mustang Fastback GT");
         selection.Text=String.Join("   \u00b7   ",installed);
         stagePath.Text=p.HasFlag(Parts.Georgia)?
             File.Exists(Path.Combine(root,@"Data\Levels\turtlelk2.rcx"))?
             "Single Stage  >  Georgia  >  1  Sabaduri Forest   /   2  Turtle Lake Uphill":
             "Single Stage  >  Georgia  >  Stage 1     /     Sabaduri Forest":
             "Your original rally schedule and stage selection are unchanged.";
-        if(p.HasFlag(Parts.Impreza)){
-            string entry="WRC  >  Impreza STI '04     /     Separate saves and replays stay available on reinstall.";
+        if((p&(Parts.Impreza|Parts.Mustang))!=0){
+            var entries=new System.Collections.Generic.List<string>();
+            if(p.HasFlag(Parts.Impreza))entries.Add("WRC  >  Impreza STI '04");
+            if(p.HasFlag(Parts.Mustang))entries.Add("Classic  >  Mustang GT '65");
+            string entry=String.Join("     /     ",entries)+"     /     Separate saves and replays";
             stagePath.Text=p.HasFlag(Parts.Georgia)?stagePath.Text+Environment.NewLine+entry:entry;
         }
     }
@@ -328,11 +333,14 @@ public class SetupForm : Form
         if(mode=="ready"){
             if(!stages.Checked)trees.Checked=false;
             trees.Enabled=stages.Checked;
-            advice.Text=!stages.Checked?"Select Stage scenery to enable solid tree trunks on the original stages.":
+            bool added=impreza.Checked || mustang.Checked;
+            advice.Text=added?(impreza.Checked && mustang.Checked?"30 cars":"29 cars")+
+                "   /   This selection uses separate copies of your saves, profiles, records and replays.":
+                !stages.Checked?"Select Stage scenery to enable solid tree trunks on the original stages.":
                 cd?"No CD needed after setup. Your original files will be backed up automatically.":
                 "You can restore your original game at any time. Saves and player profiles stay in place.";
             foot.Text=Options.Space(Selected())+" of free space required"+
-                (impreza.Checked?Environment.NewLine+"Allow extra space for your player data.":"");
+                (added?Environment.NewLine+"Allow extra space for your player data.":"");
         }else if(mode=="installed")foot.Text="Original files backed up.";
         else if(mode=="interrupted")foot.Text="Backup available.";
         else foot.Text="Select the extracted game to continue.";
@@ -371,7 +379,7 @@ public class SetupForm : Form
         ready.Visible=!installed && !interrupted;
         foreach(Control item in ready.Controls)if(item!=advice)item.Enabled=valid;
         advice.ForeColor=valid?Teal:Color.FromArgb(160,74,10);
-        controls.Enabled=georgia.Enabled=impreza.Enabled=valid;
+        controls.Enabled=georgia.Enabled=impreza.Enabled=mustang.Enabled=valid;
         if(valid)Defaults();
         else if(!installed && !interrupted)
             advice.Text=issue??"Place setup beside Rally.exe and the Data folder, or click Browse to select the game.";

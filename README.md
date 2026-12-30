@@ -2,11 +2,11 @@
 
 [Watch the mod demo on YouTube](https://youtu.be/sGbnTigslks)
 
-**[Download RCX-Mod-Setup.exe](https://github.com/demetreio/Rally-Championship-Xtreme-Mod/releases/download/v3.4.0/RCX-Mod-Setup.exe)** · [Release notes](https://github.com/demetreio/Rally-Championship-Xtreme-Mod/releases/tag/v3.4.0) · [Restore the game](#restore-or-change-upgrades)
+**[Download RCX-Mod-Setup.exe](https://github.com/demetreio/Rally-Championship-Xtreme-Mod/releases/download/v3.5.2/RCX-Mod-Setup.exe)** · [Release notes](https://github.com/demetreio/Rally-Championship-Xtreme-Mod/releases/tag/v3.5.2) · [Restore the game](#restore-or-change-upgrades)
 
 Put **one file** beside `Rally.exe`, open it and choose your upgrades. The installer uses your copy of Rally Championship Xtreme, works offline and saves the originals so you can undo the changes.
 
-**New in v3.4.0** · Add the [2004 Subaru Impreza WRX STI](#2004-subaru-impreza-wrx-sti) to the WRC class. The new car has 320 bhp, and you can still drive the original 300 bhp Impreza from 2001.
+**New in v3.5.2** · Drive the [1965 Ford Mustang Fastback GT](#1965-ford-mustang-fastback-gt) in the Classic class. Choose the Mustang and the [2004 Subaru Impreza WRX STI](#2004-subaru-impreza-wrx-sti) together for a 30-car garage.
 
 ## Installation
 
@@ -16,12 +16,12 @@ Use a complete, unmodified Windows copy of **Rally Championship Xtreme**. If you
 
 - Use 64-bit Windows with .NET Framework 4.8 and a local folder you can write to, such as `D:\Games\RallyExtreme`.
 - Use a landscape primary display of at least 1024 × 720. Before installing, set the desktop to the resolution you want to use in the game.
-- Leave at least **2.6 GB free** on the game drive for all upgrades. Allow extra space for copies of your player data if you select the 2004 Impreza.
-- **Upgrading from an earlier installer?** Close the game and use [Restore original](#restore-or-change-upgrades) before installing v3.4.0. Keep the backup folder until the restore finishes. If you no longer have your old installer, v3.4.0 can restore backups from v3.0 through v3.3.5.
+- Leave at least **2.62 GB free** on the game drive for all upgrades. Allow extra space for copies of your player data if you add either car.
+- **Upgrading from an earlier installer?** Close the game and use [Restore original](#restore-or-change-upgrades) before installing v3.5.2. Keep the backup folder until the restore finishes. If you no longer have your old installer, v3.5.2 can restore backups from v3.0 through v3.4.0 and both 3.5 previews.
 
 ### 2. Download the installer and put it beside Rally.exe
 
-Download **[RCX-Mod-Setup.exe](https://github.com/demetreio/Rally-Championship-Xtreme-Mod/releases/download/v3.4.0/RCX-Mod-Setup.exe)** (105.4 MiB). You can also find it under **Releases → v3.4.0 → Assets**. The source code downloads are for developers.
+Download **[RCX-Mod-Setup.exe](https://github.com/demetreio/Rally-Championship-Xtreme-Mod/releases/download/v3.5.2/RCX-Mod-Setup.exe)** (105.7 MiB). You can also find it under **Releases → v3.5.2 → Assets**. The source code downloads are for developers.
 
 Move the EXE into the folder that contains the game's `Rally.exe`. In File Explorer, these items should be together.
 
@@ -41,9 +41,9 @@ You don't need to create a settings file, install development tools or copy any 
 <details>
 <summary>Optional download check</summary>
 
-Open PowerShell in this folder and run `Get-FileHash -LiteralPath .\RCX-Mod-Setup.exe -Algorithm SHA256`. The v3.4.0 installer should match the following value, ignoring letter case.
+Open PowerShell in this folder and run `Get-FileHash -LiteralPath .\RCX-Mod-Setup.exe -Algorithm SHA256`. The v3.5.2 installer should match the following value, ignoring letter case.
 
-`9b1e75e531743b6e481c1220df555cc2b2a7dd1e61feb4858c18da5d4a11fe3c`
+`7faea45f0110dd540e0c4202525ae53dfa30d105860272a4632ca81c240badee`
 
 </details>
 
@@ -53,7 +53,7 @@ Double-click **RCX-Mod-Setup.exe**. The **View on GitHub** link in the header op
 
 Every install includes support for your display resolution, centered 4:3 menus, corrected race gauges, a larger centered pause menu and an automatic backup. On the updated edition, tyres also kick up larger, longer-lasting clouds of dust and snow at speed. Dirt builds up on both standard and HD car textures. Clear the boxes to skip the optional upgrades. **Reset choices** brings back the recommended selection. **Georgian Rally** and **2004 Subaru Impreza WRX STI** are off by default. This example shows all seven options selected.
 
-![Original CD edition with all seven optional upgrades selected and the Install mod button at the bottom right](docs/images/options.png)
+![Original CD edition with all eight optional upgrades selected and the Install mod button at the bottom right](docs/images/options.png)
 
 | Upgrade | What you get |
 | --- | --- |
@@ -63,9 +63,10 @@ Every install includes support for your display resolution, centered 4:3 menus, 
 | **Solid tree trunks** | The extra trees on the original stages stop the car. Requires **Stage scenery**. Leave this off for decorative trees. |
 | **Xbox and keyboard** | Analog steering and triggers, adjustable vibration and configurable driving controls. |
 | **Georgian Rally** | Adds [Sabaduri Forest and Turtle Lake Uphill](#georgian-rally) as separate timed stages with solid trees. Works independently of **Stage scenery**. <br/>![RCX-20261226-074726-653-3440x1440-00.png](docs/images/RCX-20261226-074726-653-3440x1440-00.png)![RCX-20261226-074735-857-3440x1440-00.png](docs/images/RCX-20261226-074735-857-3440x1440-00.png)|
-| **2004 Subaru Impreza WRX STI** | Adds a [29th car](#2004-subaru-impreza-wrx-sti) with separate player data. Works with or without **HD car textures**. |
+| **2004 Subaru Impreza WRX STI** | Adds the [320 bhp WRC car](#2004-subaru-impreza-wrx-sti) with separate player data. Works with or without **HD car textures**. |
+| **1965 Ford Mustang Fastback GT** | Adds the [271 bhp Classic car](#1965-ford-mustang-fastback-gt) with rear-wheel drive, four gears and a custom cockpit. |
 
-**Xbox and keyboard** is selected by default. You can add the Impreza and Georgian stages independently. See [supported game versions](#supported-game-versions) if your copy looks different.
+**Xbox and keyboard** is selected by default. Both cars and the Georgian stages are independent options. See [supported game versions](#supported-game-versions) if your copy looks different.
 
 ### 4. Install and let setup finish
 
@@ -85,6 +86,7 @@ Reopen **RCX-Mod-Setup.exe** any time to see the installed upgrades, start the g
 - **Play in 4K** runs `Rally4K.exe`. On an ultrawide screen, blank bars at the sides keep the 16:9 picture in proportion. Both modes center the menus.
 - **Georgian Rally** adds two courses under **Single Stage → Georgia** on both editions.
 - **2004 Subaru Impreza WRX STI** adds **Impreza STI '04** to the WRC class.
+- **1965 Ford Mustang Fastback GT** adds **Mustang GT '65** to the Classic class.
 
 ### Scenery and effects
 
@@ -109,9 +111,31 @@ The 2004 car has a six-speed gearbox, a 320 bhp engine tune and a blue and gold 
 
 ![In-game chase view of the 2004 Impreza WRX STI on a forest gravel stage](docs/images/impreza-sti-04-stage.png)
 
-**Where your progress goes** · The first time you add the car, setup copies your profiles, saves, records and replays for the 29-car game. It leaves existing copies alone. Restoring the original game switches back to your original progress. Reinstall the Impreza to continue your 29-car progress. The two sets stay separate.
+See the [save folders for each garage](#garage-progress) before moving your player data.
 
-If you back up your progress manually, keep `Data\Garage04`, `Data\Saved04`, `Data\Clips04`, `Data\Global04.dat`, `Data\Rally04.dat`, `Data\Track04.dat` and `Data\Times04.dat` alongside your usual saves.
+## 1965 Ford Mustang Fastback GT
+
+In the installer, select **1965 Ford Mustang Fastback GT**. Open **Single Stage**, choose a stage, then select **Classic → Mustang GT '65**.
+
+![Offline preview of the 1965 Mustang Fastback from the front and rear, with blue racing stripes on ivory paint](docs/images/mustang-fastback-65.png)
+
+*Offline render of the race model.* The GT350 tribute styling includes twin blue stripes, a hood scoop, louvered rear quarters, five-spoke wheels and three vertical taillights on each side.
+
+The in-game tune pairs a 271 bhp 289 V8 with four forward gears and rear-wheel drive. The Mustang has its own dashboard, wood-rim steering wheel, bucket seats and rear bench. Use **1** or **2** to cycle through camera views. The wheel turns with the driver’s hands. The dashboard dials are decorative. The HUD shows live speed and revs. Setup uses your original Stratos files for the running gear, crew, engine sound and timing icon. You can leave **HD car textures** off.
+
+The Mustang and the 2004 Impreza are separate options, both off by default. Choose either for 29 cars or both for 30. All 28 original cars remain available. Allow 2.62 GB for all eight upgrades plus space for your player data. If you already have the mod installed, [restore the original files](#restore-or-change-upgrades) before changing your selection.
+
+### Garage progress
+
+Each car selection has its own progress. Setup copies missing saves, profiles, records and replays from the original game and keeps any existing copies. Reinstall the same combination to resume that progress.
+
+For manual backups, keep `GarageXX`, `SavedXX`, `ClipsXX`, `GlobalXX.dat`, `RallyXX.dat`, `TrackXX.dat` and `TimesXX.dat` under `Data`. Replace `XX` with the suffix for your garage.
+
+| Extra cars selected | Suffix | Example profile folder |
+| --- | --- | --- |
+| Impreza only | `04` | `Data\Garage04` |
+| Mustang only | `65` | `Data\Garage65` |
+| Both cars | `30` | `Data\Garage30` |
 
 ## Georgian Rally
 
@@ -170,6 +194,7 @@ Restore puts back the original game files and display settings. If setup created
 | **Check this folder** or a missing file | Check for `Mss32.dll`, `Data\Cars` and `Data\Levels`. Use a complete game folder. The mod does not supply missing game files. |
 | **Xbox and keyboard** or **Georgian Rally** is unavailable | On the original edition, use v3.3.5 or later. If an earlier mod is installed, restore the original files first, then select your upgrades. Check that setup recognizes the game folder. |
 | **Impreza STI '04** is missing | Check whether **2004 Impreza WRX STI** appears on the **Ready to race** screen. If it does, choose **WRC** in the car selector. Otherwise restore and reinstall with **2004 Subaru Impreza WRX STI** selected. |
+| **Mustang GT '65** is missing | Check that setup says **3.5.2** and lists the Mustang under **Installed upgrades**. Find it in **Single Stage → Classic**. To add it to an existing installation, restore the original files first, then select the Mustang in setup. |
 | **Solid tree trunks** is unavailable | Select **Stage scenery**, then enable **Solid tree trunks**. Both Georgian stages always have solid trees. |
 | Unsupported launcher, archive or settings | Restore earlier mods or select a clean, matching copy. A matching filename or file size alone is insufficient. Keep your saves and backups. |
 | **Recovery needed** after an interruption | Leave `RCX Graphics Backup` intact. Close the game, reopen setup beside it and use **Restore original…** before playing or reinstalling. |
@@ -177,7 +202,7 @@ Restore puts back the original game files and display settings. If setup created
 
 ## Supported game versions
 
-Setup checks the launcher and the original files needed by your choices. The original and updated editions support all seven options. Setup uses the controller bindings and stage layout that match your copy. Modified launchers and other releases may be incompatible.
+Setup checks the launcher and the original files needed by your choices. Both the original and updated editions support all eight options. Setup uses the controller bindings and stage layout that match your copy. Modified launchers and other releases may be incompatible.
 
 **Original CD edition** · Install the full game to your hard drive first. When setup recognizes the **Original CD edition**, the standard and 4K launchers can run without the disc. This also works if you clear all optional upgrades. **Restore original…** restores the original launcher and its CD requirement.
 
